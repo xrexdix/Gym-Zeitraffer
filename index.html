@@ -44,6 +44,7 @@ input,select{font:16px Barlow,system-ui,sans-serif;color:inherit;accent-color:va
 <p id="capt">Tippe auf eine Pose und nimm das Foto auf.</p>
 <div class="row"><button id="live" hidden>Mit Selbstauslöser aufnehmen</button></div>
 <div class="row" style="margin-top:10px"><label><span class="vh">Datum</span><input type="date" id="date"></label><button class="main" id="save" disabled>Bild erstellen und sichern</button></div>
+<label style="display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px"><input type="checkbox" id="even" checked style="width:22px;height:22px;flex:none">Hintergrund-Helligkeit angleichen</label>
 <p id="msg" role="status"></p>
 </div></section>
 
@@ -72,7 +73,7 @@ input,select{font:16px Barlow,system-ui,sans-serif;color:inherit;accent-color:va
 #where{color:var(--dim);margin-top:22px;max-width:62ch;font-size:15px}
 </style>
 <section class="band"><div class="in"><h2>Verlauf</h2><p id="none" style="margin-top:10px">Noch keine Bilder. Dein erstes Bild gibt die Ausrichtung für alle weiteren vor.</p><div id="list"></div>
-<div class="row" style="margin-top:20px"><label class="btn" for="imp">Aus Galerie wiederherstellen</label><input class="vh" type="file" id="imp" accept="image/*" multiple><button id="move" hidden>Bilder vom Konto aufs Handy holen</button></div><p id="lmsg" role="status" style="margin-top:10px"></p><p id="where"></p></div></section>
+<div class="row" style="margin-top:20px"><label class="btn" for="imp">Aus Galerie wiederherstellen</label><input class="vh" type="file" id="imp" accept="image/*" multiple><button id="evenall" hidden>Helligkeit aller Bilder angleichen</button><button id="move" hidden>Bilder vom Konto aufs Handy holen</button></div><p id="lmsg" role="status" style="margin-top:10px"></p><p id="where"></p></div></section>
 
 <style>
 dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:#0d1319;color:#fff}
@@ -107,7 +108,7 @@ dialog[open]{display:flex;flex-direction:column}
 
 <script>
 {
-const VERSION='1.1'; // bei jeder Änderung erhöhen, auch in sw.js
+const VERSION='1.2'; // bei jeder Änderung erhöhen, auch in sw.js
 const $=i=>document.getElementById(i),W=640,H=1080,POSES=['Rücken','Vorne','Seite'],HEAD=.085,WAIST=.69;
 const CLAUDE=!!window.claude,IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,ANDROID=/Android/.test(navigator.userAgent);
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>null);
@@ -134,9 +135,9 @@ const cloudReady=(async()=>{const[db,assets,user]=await Promise.all(['db','asset
 const dlReady=use('downloads').then(d=>downloads=d);
 const merge=()=>{const mine=localRows.filter(l=>!cloudRows.some(c=>c.id===l.id));entries=[...cloudRows,...mine].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts);render()};
 const loadLocal=async()=>{try{const ks=await kv('readonly',s=>s.getAllKeys())||[];localRows=[];for(const k of ks)if(String(k).startsWith('e-')){const e=await kv('readonly',s=>s.get(k));localRows.push({...e,url:URL.createObjectURL(e.blob),local:true})}}catch{}merge()};
-async function put(date,blob,id){ // nur auf diesem Gerät
+async function put(date,blob,id,tone=''){ // nur auf diesem Gerät
   const ts=id?+id.slice(2):Math.max(Date.now(),...localRows.map(r=>r.ts+1));id=id||'e-'+ts;if(!await idb)throw Error('Kein Speicher verfügbar');navigator.storage?.persist?.().catch(()=>{});
-  await kv('readwrite',s=>s.put({id,date,ts,blob},id));localRows=localRows.filter(r=>r.id!==id);localRows.push({id,date,ts,blob,url:URL.createObjectURL(blob),local:true});merge();return id}
+  await kv('readwrite',s=>s.put({id,date,ts,blob,tone},id));localRows=localRows.filter(r=>r.id!==id);localRows.push({id,date,ts,blob,tone,url:URL.createObjectURL(blob),local:true});merge();return id}
 /* Aufnahmedatum als EXIF, damit Fotos es richtig einsortiert und der Import es wiederfindet */
 async function dated(blob,date){const a=new Uint8Array(await blob.arrayBuffer()),x=new Uint8Array(74),v=new DataView(x.buffer),tx=(o,t)=>[...t].forEach((c,i)=>x[o+i]=c.charCodeAt(0)),e=(o,t,k,n,w)=>{v.setUint16(o,t,true);v.setUint16(o+2,k,true);v.setUint32(o+4,n,true);v.setUint32(o+8,w,true)};
   v.setUint16(0,0xffe1);v.setUint16(2,72);tx(4,'Exif');tx(10,'II');v.setUint16(12,42,true);v.setUint32(14,8,true);v.setUint16(18,1,true);e(20,0x8769,4,1,26);v.setUint16(36,1,true);e(38,0x9003,2,20,44);tx(54,date.replaceAll('-',':')+' '+(date===today()?new Date().toTimeString().slice(0,8):'12:00:00'));
@@ -165,7 +166,7 @@ function img(e){let p=cache.get(e.id);if(p){cache.delete(e.id);cache.set(e.id,p)
   p=new Promise((r,j)=>{const m=new Image;m.onload=()=>r(m);m.onerror=()=>{cache.delete(e.id);j(Error('Bild lädt nicht'))};m.src=e.url});p.catch(()=>{});
   cache.set(e.id,p);while(cache.size>6)cache.delete(cache.keys().next().value);return p}
 async function toSource(blob){const u=URL.createObjectURL(blob);try{const m=new Image;await new Promise((r,j)=>{m.onload=r;m.onerror=()=>j(Error('Dieses Foto lässt sich nicht öffnen. Nimm bitte ein JPEG oder PNG.'));m.src=u});
-  const k=Math.min(1,2200/Math.max(m.naturalWidth,m.naturalHeight)),c=cv(m.naturalWidth*k,m.naturalHeight*k);c.getContext('2d').drawImage(m,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(u)}}
+  const k=Math.min(1,1900/Math.max(m.naturalWidth,m.naturalHeight)),c=cv(m.naturalWidth*k,m.naturalHeight*k);c.getContext('2d').drawImage(m,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(u)}}
 
 /* ---------- Ausrichten ----------
    t = {x,y,s,r}: Bildmitte liegt im 640x1080-Feld bei x,y, Maßstab s, Drehung r */
@@ -223,6 +224,30 @@ async function align(src,pose,refs){
   return out(best.t,best.score)}
 async function refsFor(i){const L=entries.length?[entries.at(-1)]:[];if(entries.length>2)L.push(entries[0]);const o=[];for(const e of L)try{const m=await img(e),c=cv(W,H);c.getContext('2d').drawImage(m,i*m.naturalWidth/3,0,m.naturalWidth/3,m.naturalHeight,0,0,W,H);o.push(c)}catch{}return o}
 
+/* ---------- Hintergrund angleichen ----------
+   Je Farbkanal wird eine Ebene durch die Wandpunkte gelegt (Helligkeit samt Verlauf) und auf eine gemeinsame Zielfarbe gebracht */
+function wall(c){const m=mask(c),{w,h}=m,k=cv(w,h),g=k.getContext('2d',{willReadFrequently:true});g.drawImage(c,0,0,w,h);const d=g.getImageData(0,0,w,h).data;let P=[];
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let free;if(m.ok){free=true;for(const[a,b]of[[0,0],[4,0],[-4,0],[0,4],[0,-4],[3,3],[-3,3],[3,-3],[-3,-3]]){const X=x+a,Y=y+b;if(X>=0&&Y>=0&&X<w&&Y<h&&m.has(X,Y)){free=false;break}}}else free=x<w*.1||x>w*.9||y<h*.06;
+    if(free){const i=(y*w+x)*4;P.push([x/w-.5,y/h-.5,d[i],d[i+1],d[i+2]])}}
+  if(P.length<60)return null;const lum=p=>.3*p[2]+.59*p[3]+.11*p[4],mid=P.map(lum).sort((a,b)=>a-b)[P.length>>1];P=P.filter(p=>Math.abs(lum(p)-mid)<60);let F=null;
+  for(let n=0;n<3;n++){let S=0,X=0,Y=0,XX=0,XY=0,YY=0;for(const p of P){S++;X+=p[0];Y+=p[1];XX+=p[0]*p[0];XY+=p[0]*p[1];YY+=p[1]*p[1]}
+    const mx=X/S,my=Y/S,a=XX/S-mx*mx+.003,b=XY/S-mx*my,q=YY/S-my*my+.003,D=a*q-b*b;F=[2,3,4].map(j=>{let Z=0,ZX=0,ZY=0;for(const p of P){Z+=p[j];ZX+=p[j]*p[0];ZY+=p[j]*p[1]}Z/=S;const u=ZX/S-Z*mx,v=ZY/S-Z*my,bx=(u*q-v*b)/D,by=(v*a-u*b)/D;return[Z-bx*mx-by*my,bx,by]});
+    const e=p=>Math.abs(lum(p)-.3*(F[0][0]+F[0][1]*p[0]+F[0][2]*p[1])-.59*(F[1][0]+F[1][1]*p[0]+F[1][2]*p[1])-.11*(F[2][0]+F[2][1]*p[0]+F[2][2]*p[1])),sd=Math.sqrt(P.reduce((t,p)=>t+e(p)**2,0)/S),N=P.filter(p=>e(p)<Math.max(3,1.8*sd));if(N.length<60||N.length===P.length)break;P=N}
+  return F}
+function tone(c,F,T){const o=cv(c.width,c.height),g=o.getContext('2d',{willReadFrequently:true});g.drawImage(c,0,0);if(!F||!T)return o;const w=o.width,h=o.height,I=g.getImageData(0,0,w,h),d=I.data;
+  for(let y=0;y<h;y++)for(let j=0;j<3;j++){const[a,b,q]=F[j],f0=a+q*(y/h-.5)-b/2,st=b/w,t=T[j];for(let x=0,i=y*w*4+j,f=f0;x<w;x++,i+=4,f+=st)d[i]*=Math.min(2.5,Math.max(.4,t/Math.max(12,f)))}
+  g.putImageData(I,0,0);return o}
+const median=L=>[0,1,2].map(j=>{const v=L.map(F=>F[j][0]).sort((a,b)=>a-b);return v.length%2?v[v.length>>1]:(v[v.length/2-1]+v[v.length/2])/2});
+const panel=(m,i)=>{const c=cv(W,H);c.getContext('2d').drawImage(m,i*m.naturalWidth/3,0,m.naturalWidth/3,m.naturalHeight,0,0,W,H);return c};
+async function goal(){if(entries.length){const t=await kv('readonly',s=>s.get('tone')).catch(()=>null);if(t)return t;try{const m=await img(entries.at(-1)),L=[0,1,2].map(i=>wall(panel(m,i))).filter(Boolean);if(L.length){const t=median(L);await kv('readwrite',s=>s.put(t,'tone'));return t}}catch{}}
+  const L=shot.filter(q=>q?.fit).map(q=>q.fit);return L.length?median(L):null}
+const key=T=>T?T.map(v=>v.toFixed(1)).join():'';
+async function retone(){const T=$('even').checked?await goal():null,k=key(T);for(const q of shot)if(q&&q.k!==k){q.src=T?tone(q.raw,q.fit,T):q.raw;q.k=k}return T}
+async function evenAll(){const T=await goal();if(!T)return;await kv('readwrite',s=>s.put(T,'tone'));const L=localRows.filter(e=>e.tone!==key(T));let n=0;$('evenall').disabled=true;token++;playing=false;
+  try{for(const e of L){$('lmsg').textContent=`Bild ${++n} von ${L.length} wird angeglichen …`;await tick();const m=await img(e),c=cv(W*3,H),g=c.getContext('2d');for(let i=0;i<3;i++){const p=panel(m,i);g.drawImage(tone(p,wall(p),T),i*W,0)}
+      const blob=await dated(await jpeg(c),e.date),row={id:e.id,date:e.date,ts:e.ts,blob,tone:key(T)};await kv('readwrite',s=>s.put(row,e.id));cache.delete(e.id);URL.revokeObjectURL(e.url);localRows[localRows.indexOf(e)]={...row,url:URL.createObjectURL(blob),local:true}}
+    $('lmsg').textContent='Alle Bilder haben jetzt die gleiche Hintergrund-Helligkeit. Die Kopien in deiner Galerie bleiben unverändert.'}catch{$('lmsg').textContent='Das Angleichen hat nicht ganz geklappt. Versuch es noch einmal.'}$('evenall').disabled=false;merge()}
+
 /* ---------- Aufnahme ---------- */
 const shot=[null,null,null];
 $('slots').innerHTML=POSES.map((p,i)=>`<label class="slot" id="s${i}">${fig(i)}<canvas id="c${i}" width="${W}" height="${H}" hidden></canvas><span id="l${i}">${p}</span><input class="vh" type="file" accept="image/*" id="f${i}" aria-label="${p}: Foto aufnehmen oder auswählen"></label>`).join('');
@@ -234,19 +259,20 @@ const keep=i=>{const q=shot[i];kv('readwrite',s=>q?s.put({blob:q.blob,t:q.t},'d'
 let last=null;
 const older=async f=>{const d=await dateOf(f).catch(()=>null);if(d&&d<=today()){$('date').value=d;prep().catch(()=>{})}}; // Aufnahmedatum des Fotos übernehmen
 async function take(i,blob,open=true){say(POSES[i]+' wird ausgerichtet …');
-  try{const src=await toSource(blob),refs=await refsFor(i),a=await align(src,i,refs);shot[i]={src,t:a.t,blob:await jpeg(src,.9),info:a};keep(i);slots();say('');if(open)adjust(i)}catch(e){say(e.message||'Das Foto konnte nicht geladen werden.')}}
+  try{const src=await toSource(blob),refs=await refsFor(i),a=await align(src,i,refs);shot[i]={raw:src,src,fit:wall(src),t:a.t,blob:await jpeg(src,.9),info:a};await retone();keep(i);slots();say('');if(open)adjust(i)}catch(e){say(e.message||'Das Foto konnte nicht geladen werden.')}}
 POSES.forEach((_,i)=>{$('f'+i).onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){older(f);take(i,f)}};$('f'+i).onclick=e=>{if(shot[i]){e.preventDefault();adjust(i)}else if(ANDROID){e.preventDefault();pick(i)}}});
 /* Android zeigt bei der Fotoauswahl oft keine Kamera an, darum hier eine eigene Wahl */
 let slot=0;const pick=i=>{slot=i;$('pickh').textContent=POSES[i];$('pick').showModal()};$('px').onclick=()=>$('pick').close();
 for(const k of['pcam','pgal'])$(k).onchange=e=>{const f=e.target.files[0];e.target.value='';$('pick').close();if(f){older(f);take(slot,f)}};
 /* Das Bild wird vorab gebaut: Das iPhone öffnet das Teilen-Menü nur direkt beim Tippen */
 let ready=null,build=0;
-async function prep(){const v=++build;ready=null;if(shot.some(q=>!q))return;const d=$('date').value||today();
-  const c=cv(W*3,H),g=c.getContext('2d'),one=cv(W,H),o=one.getContext('2d');shot.forEach((q,i)=>{paint(o,q.src,q.t);g.drawImage(one,i*W,0)});const b=await dated(await jpeg(c),d);if(v===build)ready={b,d}}
+async function prep(){const v=++build;ready=null;if(shot.some(q=>!q))return;const T=await retone();if(v!==build||shot.some(q=>!q))return;const d=$('date').value||today();
+  const c=cv(W*3,H),g=c.getContext('2d'),one=cv(W,H),o=one.getContext('2d');shot.forEach((q,i)=>{paint(o,q.src,q.t);g.drawImage(one,i*W,0)});const b=await dated(await jpeg(c),d);if(v===build)ready={b,d,T}}
+$('even').checked=pref('even')!=='0';$('even').onchange=()=>{pref('even',+$('even').checked);retone().then(slots).catch(()=>{})};$('evenall').onclick=evenAll;
 $('date').addEventListener('change',()=>prep().catch(()=>{}));
 $('save').onclick=async()=>{if(busy)return;busy=true;let id=null,note='';
-  try{if(!ready||ready.d!==($('date').value||today()))await prep();const{b,d}=ready,out=give(`Koerper-${d}.jpg`,b,t=>note=t);$('save').disabled=true;say('Bild wird gespeichert …');
-    id=await put(d,b);await out;shot.fill(null);[0,1,2].forEach(keep);$('date').value=today();say('In der App gespeichert.')}
+  try{if(!ready||ready.d!==($('date').value||today()))await prep();const{b,d,T}=ready,out=give(`Koerper-${d}.jpg`,b,t=>note=t);$('save').disabled=true;say('Bild wird gespeichert …');
+    if(T)await kv('readwrite',s=>s.put(T,'tone')).catch(()=>{});id=await put(d,b,null,key(T));await out;shot.fill(null);[0,1,2].forEach(keep);$('date').value=today();say('In der App gespeichert.')}
   catch{say('Speichern hat nicht geklappt. Deine drei Fotos sind noch da, versuch es noch einmal.')}finally{busy=false;slots()}
   const e=entries.find(x=>x.id===id);if(e){pos=entries.indexOf(e);show();look(e,note)}};
 
@@ -325,13 +351,13 @@ $('vsave').onclick=()=>film&&give(`Koerper-Zeitraffer-${today()}.${film.ext}`,fi
 let seen=null,sure=false;
 function look(e,note=''){seen=e;sure=false;$('idel').textContent='Löschen';$('imsg').textContent=note;$('viewh').textContent=nice(e.date);$('vimg').src=e.url;$('vdate').value=e.date;$('vdate').disabled=!e.local;$('vimg').alt='Drei Posen vom '+nice(e.date);if(!$('view').open)$('view').showModal()}
 function render(){const L=$('list');L.textContent='';[...entries].reverse().forEach(e=>{const b=document.createElement('button'),m=document.createElement('img'),t=document.createElement('b');m.loading='lazy';m.alt='';m.src=e.url;t.textContent=nice(e.date);b.append(m,t);b.onclick=()=>look(e);L.append(b)});
-  $('none').hidden=!!entries.length;$('move').hidden=!cloudRows.length;if(entries.length>1&&$('vmsg').textContent.startsWith('Ab zwei'))$('vmsg').textContent='';
+  $('none').hidden=!!entries.length;$('move').hidden=!cloudRows.length;$('evenall').hidden=!localRows.length||new Set(localRows.map(r=>r.tone||r.id)).size<2;if(entries.length>1&&$('vmsg').textContent.startsWith('Ab zwei'))$('vmsg').textContent='';
   const step=+$('rhythm').value,l=entries.at(-1);if(l){const[y,m,d]=l.date.split('-').map(Number),x=today(new Date(y,m-1,d+step));$('due').textContent=x<=today()?'Heute ist ein neues Bild dran':'Nächstes Bild: '+nice(x)}else $('due').textContent='Drei Posen, ein Bild';
   if(!playing&&!filming){pos=Math.max(0,entries.length-1);show()}ui()}
 $('vx').onclick=()=>$('view').close();
 $('isave').onclick=async()=>{const e=seen;try{const b=e.blob||await img(e).then(m=>{const c=cv(m.naturalWidth,m.naturalHeight);c.getContext('2d').drawImage(m,0,0);return jpeg(c,.95)}).then(b=>dated(b,e.date));await give(`Koerper-${e.date}.jpg`,b,t=>$('imsg').textContent=t)}catch{$('imsg').textContent='Das Bild konnte nicht geladen werden.'}};
 $('idel').onclick=async()=>{if(!sure){sure=true;$('idel').textContent='Endgültig löschen?';return}try{token++;playing=false;await drop(seen);$('view').close()}catch{$('imsg').textContent='Löschen hat nicht geklappt.'}};
-$('vdate').onchange=async()=>{const d=$('vdate').value,e=seen;if(!d||!e.local||d===e.date)return;try{await kv('readwrite',s=>s.put({id:e.id,date:d,ts:e.ts,blob:e.blob},e.id));e.date=d;$('viewh').textContent=nice(d);$('imsg').textContent='Datum geändert.';merge()}catch{$('imsg').textContent='Das Datum konnte nicht geändert werden.'}};
+$('vdate').onchange=async()=>{const d=$('vdate').value,e=seen;if(!d||!e.local||d===e.date)return;try{await kv('readwrite',s=>s.put({id:e.id,date:d,ts:e.ts,blob:e.blob,tone:e.tone},e.id));e.date=d;$('viewh').textContent=nice(d);$('imsg').textContent='Datum geändert.';merge()}catch{$('imsg').textContent='Das Datum konnte nicht geändert werden.'}};
 $('imp').onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';let ok=0,dup=0,bad=0,guess=0;for(const f of fs){$('lmsg').textContent=`Bild ${ok+dup+bad+1} von ${fs.length} wird eingelesen …`;try{const c=await toSource(f);if(Math.abs(c.width/c.height-16/9)>.03){bad++;continue}
     let d=await dateOf(f);if(!d){d=today(new Date(f.lastModified));guess++}else if(entries.some(e=>e.date===d)){dup++;continue}await put(d,f.type==='image/jpeg'?new Blob([f],{type:f.type}):await dated(await jpeg(c),d));ok++}catch{bad++}}
   $('lmsg').textContent=fs.length?`${ok} eingelesen`+(dup?`, ${dup} schon vorhanden`:'')+(bad?`, ${bad} nicht lesbar oder kein fertiges Dreierbild`:'')+'.'+(guess?` Bei ${guess} fehlte das Datum. Tippe das Bild an, um es zu prüfen.`:''):''};
@@ -350,7 +376,7 @@ if(!CLAUDE&&'serviceWorker'in navigator&&(location.protocol==='https:'||location
 /* ---------- Start ---------- */
 figImg[2].decode().then(()=>{if(!entries.length)show()}).catch(()=>{});slots();ui();show();
 (async()=>{await loadLocal();
-  for(let i=0;i<3;i++)try{const q=await kv('readonly',s=>s.get('d'+i));if(q&&!shot[i])shot[i]={src:await toSource(q.blob),t:q.t,blob:q.blob}}catch{}slots();
+  for(let i=0;i<3;i++)try{const q=await kv('readonly',s=>s.get('d'+i));if(q&&!shot[i]){const c=await toSource(q.blob);shot[i]={raw:c,src:c,fit:wall(c),t:q.t,blob:q.blob}}}catch{}await retone().catch(()=>{});slots();
   const home=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   $('where').textContent='Alle Fotos bleiben auf diesem Gerät und werden nicht hochgeladen. '+(home?'Löschst du die App vom Startbildschirm, können auch die Bilder weg sein. ':CLAUDE?'Das Handy kann diesen Speicher aber leeren, zum Beispiel wenn du die App länger nicht öffnest. ':'Der Browser kann diesen Speicher aber leeren. Lege die App deshalb auf den Startbildschirm: '+(ANDROID?'im Browser-Menü „Zum Startbildschirm hinzufügen“ oder „App installieren“. ':'in Safari über Teilen und „Zum Home-Bildschirm“. '))+'Sichere jedes Bild in deiner Galerie, von dort kannst du den Verlauf wiederherstellen.';
   const c=await cloudReady;if(c)c.col.onSnapshot(s=>{cloudRows=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.asset&&r.date).map(r=>({...r,url:'/_blob/'+r.asset}));merge()},()=>{})})();
