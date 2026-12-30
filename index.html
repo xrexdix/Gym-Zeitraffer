@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Körper-Zeitraffer</title>
+<meta name="claude:search" content="Fitness-Fortschritt als Zeitraffer: Man nimmt drei Posen auf (Rücken, vorne, Seite), die App richtet Kopf und Körper am letzten Bild aus und setzt sie zu einem Bild zusammen. Aus allen Bildern entsteht ein Zeitraffer-Video. Jeansblaue Bühne mit drei Feldern, darunter Abspieler und Bildverlauf. Auch: progress photo tracker, body transformation timelapse.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#2c5680"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Zeitraffer">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10151b);--ink:light-dark(#14202c,#eef2f5);--dim:light-dark(#56636f,#a3b0bb);--line:light-dark(#d5dade,#323c46);--denim:light-dark(#2c5680,#1d3d5e);--soft:light-dark(#e9e4dc,#1c242c);--hot:#ff6a3d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:"Barlow Semi Condensed",system-ui,sans-serif;line-height:1.05;margin:0}h1{font-size:34px}h2{font-size:32px}h3{font-size:22px}p{margin:0}
+.band{padding:28px max(16px,5vw)}.in{max-width:860px;margin:auto}
+button,.btn{font:600 16px/1.2 Barlow,system-ui,sans-serif;min-height:48px;padding:10px 18px;border-radius:10px;border:1.5px solid currentColor;background:none;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+button.main{background:var(--hot);border-color:var(--hot);color:#1d0d06}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input,select{font:16px Barlow,system-ui,sans-serif;color:inherit;accent-color:var(--hot)}input[type=range]{width:100%;height:44px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#top{background:var(--denim);color:#fff}
+#top header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+#rhythm{background:transparent;border:1.5px solid #ffffff80;border-radius:10px;min-height:44px;padding:6px 10px}#rhythm option{color:#111}
+#slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#efeae3;border-radius:4px;overflow:hidden}
+.slot{position:relative;aspect-ratio:640/1080;display:block;cursor:pointer;border:0;padding:0;min-height:0;border-radius:0}
+.slot canvas,.slot svg{position:absolute;inset:0;width:100%;height:100%}
+.slot span{position:absolute;left:0;right:0;bottom:0;padding:8px 2px;text-align:center;font-weight:600;font-size:14px;color:#fff;background:#14202cc4}
+.slot:focus-within{outline:3px solid var(--hot);outline-offset:-3px}
+#capt{margin:14px 0}
+#date{background:#fff;color:#14202c;color-scheme:light;border:0;border-radius:10px;min-height:48px;padding:8px 12px}
+#save{flex:1 1 220px}#msg{margin-top:12px;font-weight:500;min-height:24px}
+</style>
+<section class="band" id="top"><div class="in">
+<header><div><h1>Körper-Zeitraffer</h1><p><span id="ver"></span> · <span id="due">Drei Posen, ein Bild</span></p></div>
+<label><span class="vh">Rhythmus</span><select id="rhythm"><option value="1">Täglich</option><option value="7">Wöchentlich</option></select></label></header>
+<button class="main" id="upd" hidden style="width:100%;margin-bottom:14px"></button>
+<div id="slots"></div>
+<p id="capt">Tippe auf eine Pose und nimm das Foto auf.</p>
+<div class="row"><button id="live" hidden>Mit Selbstauslöser aufnehmen</button></div>
+<div class="row" style="margin-top:10px"><label><span class="vh">Datum</span><input type="date" id="date"></label><button class="main" id="save" disabled>Bild erstellen und sichern</button></div>
+<p id="msg" role="status"></p><button id="resave" hidden style="margin-top:8px">In Galerie sichern</button>
+</div></section>
+
+<style>
+#lapse{background:var(--soft)}
+#stage{display:block;width:100%;aspect-ratio:16/9;background:#0b1015;border-radius:4px;margin:14px 0 4px}
+#ctl label{display:flex;align-items:center;gap:8px;min-height:44px}#ctl input[type=checkbox]{width:22px;height:22px}
+#speedl{flex:1 1 220px}#speedl span{white-space:nowrap;flex:none}
+#film{width:100%;margin-top:16px;border-radius:4px;background:#000}
+</style>
+<section class="band" id="lapse"><div class="in">
+<h2>Zeitraffer</h2>
+<canvas id="stage" width="1920" height="1080" aria-label="Zeitraffer-Vorschau"></canvas>
+<div id="ctl"><label for="scrub"><span class="vh">Position</span><input type="range" id="scrub" min="0" max="0" value="0"></label>
+<div class="row"><button id="play" disabled>Abspielen</button><label id="speedl"><span id="speedt">0,4 s je Bild</span><input type="range" id="speed" min="0.1" max="1.5" step="0.1" value="0.4"></label></div>
+<div class="row"><label><input type="checkbox" id="fade" checked>Weicher Übergang</label><label><input type="checkbox" id="stamp" checked>Datum einblenden</label></div>
+<button class="main" id="make" disabled style="margin-top:8px">Video erstellen</button></div>
+<p id="vmsg" role="status" style="margin-top:10px">Ab zwei Bildern kannst du ein Video erstellen.</p>
+<div id="done" hidden><video id="film" controls playsinline loop></video><button id="vsave" style="margin-top:10px">Video sichern</button></div>
+</div></section>
+
+<style>
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;margin-top:16px}
+#list button{display:block;padding:0;border:0;border-radius:4px;text-align:left}
+#list img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:4px;background:var(--soft)}#list b{display:block;padding-top:6px;font-weight:600}
+#where{color:var(--dim);margin-top:22px;max-width:62ch;font-size:15px}
+</style>
+<section class="band"><div class="in"><h2>Verlauf</h2><p id="none" style="margin-top:10px">Noch keine Bilder. Dein erstes Bild gibt die Ausrichtung für alle weiteren vor.</p><div id="list"></div>
+<div class="row" style="margin-top:20px"><label class="btn" for="imp">Aus Galerie wiederherstellen</label><input class="vh" type="file" id="imp" accept="image/*" multiple><button id="move" hidden>Bilder vom Konto aufs Handy holen</button></div><p id="lmsg" role="status" style="margin-top:10px"></p><p id="where"></p></div></section>
+
+<style>
+dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:#0d1319;color:#fff}
+dialog[open]{display:flex;flex-direction:column}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}.bar button{min-height:44px}
+.fit{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+.pane{position:relative;height:100%;aspect-ratio:640/1080;max-width:100%;overflow:hidden;background:#000}
+.pane canvas,.pane video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#adjc{touch-action:none;cursor:grab}
+.tools{padding:8px 14px max(12px,env(safe-area-inset-bottom));width:100%;max-width:640px;margin:auto}
+.tools label{display:grid;grid-template-columns:84px 1fr;align-items:center;font-size:15px}.tools input{height:36px}
+.tools .row{margin-top:6px}.tools .row>*{flex:1}
+#amsg,#cmsg{font-size:15px;text-align:center;padding:4px 14px}
+#count{position:absolute;inset:0;display:grid;place-items:center;font:700 140px/1 "Barlow Semi Condensed",sans-serif;text-shadow:0 2px 16px #000;pointer-events:none}
+.mir{transform:scaleX(-1)}#view .fit img{max-width:100%;max-height:100%}
+</style>
+<dialog id="adj" aria-labelledby="adjh"><div class="bar"><h3 id="adjh">Rücken</h3><button class="main" id="aok">Fertig</button></div>
+<div class="fit"><div class="pane"><canvas id="adjc" width="640" height="1080"></canvas></div></div>
+<p id="amsg" role="status"></p>
+<div class="tools"><label>Vergleich<input type="range" id="ghost" min="0" max="100" value="45"></label><label>Größe<input type="range" id="zoom" min="-100" max="100" step="0.2"></label><label>Drehung<input type="range" id="rot" min="-15" max="15" step="0.1"></label>
+<div class="row"><button id="auto">Automatisch</button><label class="btn" for="again" style="display:flex" tabindex="-1">Neues Foto</label><input class="vh" type="file" id="again" accept="image/*"></div></div></dialog>
+
+<dialog id="cam" aria-labelledby="camh"><div class="bar"><h3 id="camh">Rücken</h3><button id="cx">Schließen</button></div>
+<div class="fit"><div class="pane"><div id="mir" style="position:absolute;inset:0"><video id="vid" playsinline muted autoplay></video><canvas id="cg" width="640" height="1080" style="opacity:.4"></canvas></div><div id="count" aria-live="assertive"></div></div></div>
+<p id="cmsg">Stell das Handy fest auf. Die drei Posen folgen automatisch, vor jedem Foto piept es.</p>
+<div class="tools"><div class="row"><select id="delay" aria-label="Selbstauslöser" style="min-height:48px;background:#0d1319;border:1.5px solid #fff;border-radius:10px;padding:0 8px"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="15">15 s</option></select><button id="flip">Kamera wechseln</button><button class="main" id="go">Start</button></div></div></dialog>
+
+<style>#pick{width:min(92vw,360px);height:fit-content;margin:auto;border-radius:14px;padding:18px}#pick[open]{display:grid;gap:12px}#pick::backdrop{background:#000a}</style>
+<dialog id="pick" aria-labelledby="pickh"><h3 id="pickh"></h3><label class="btn" for="pcam" style="background:var(--hot);color:#1d0d06;border-color:var(--hot)">Foto aufnehmen</label><label class="btn" for="pgal">Aus Galerie wählen</label><button id="px">Abbrechen</button><input class="vh" type="file" id="pcam" accept="image/*" capture="environment"><input class="vh" type="file" id="pgal" accept="image/*"></dialog>
+
+<dialog id="view" aria-labelledby="viewh"><div class="bar"><h3 id="viewh"></h3><button id="vx">Schließen</button></div><div class="fit"><img id="vimg" alt=""></div><p id="imsg" role="status" style="text-align:center;padding:6px 14px"></p><div class="tools"><label>Datum<input type="date" id="vdate" style="min-height:44px;padding:6px 10px;border-radius:8px;border:0;background:#fff;color:#14202c;color-scheme:light"></label><div class="row"><button class="main" id="isave">In Fotos sichern</button><button id="idel">Löschen</button></div></div></dialog>
+
+<script>
+{
+const VERSION='1.0'; // bei jeder Änderung erhöhen, auch in sw.js
+const $=i=>document.getElementById(i),W=640,H=1080,POSES=['Rücken','Vorne','Seite'],HEAD=.085,WAIST=.69;
+const CLAUDE=!!window.claude,IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,ANDROID=/Android/.test(navigator.userAgent);
+const awake=()=>navigator.wakeLock?.request('screen').catch(()=>null);
+const cv=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
+const today=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const nice=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})};
+const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('kz-'+k);localStorage.setItem('kz-'+k,v)}catch{return null}};
+const tick=()=>new Promise(r=>setTimeout(r,30));
+const jpeg=(c,q=.92)=>new Promise((r,j)=>c.toBlob(b=>b?r(b):j(Error('Bild konnte nicht erzeugt werden')),'image/jpeg',q));
+
+/* ---------- Figuren als Platzhalter ---------- */
+const HEADS=['<ellipse cx="32" cy="15.5" rx="5" ry="6.6"/>','<ellipse cx="32" cy="15.5" rx="5" ry="6.6"/>','<path d="M25 17l-1.6 0 1.4-3Q25 8.700 31.500 8.900 37 9.200 37 15 36.800 20 33 22L27 21.500Z"/>'];
+const FRONT='M29 20V24Q22 26 17 28 13 30 12 38L9 52 7 68Q7 73 10 73 13 72 13 68L16 53 20 42Q21 55 22 66 20 75 20 108H31L32 84 33 108H44Q44 75 42 66 43 55 44 42L48 53 51 68Q51 72 54 73 57 73 57 68L55 52 52 38Q51 30 47 28 42 26 35 24V20Z';
+const SIDE='M29 20L28.500 25Q22 30 22 38 23.500 50 25 66 23 80 25 108H40Q42 80 40.500 66 38.500 56 41 44 43 32 37 25L36 19Z';
+const fig=(i,c='#b98d6d')=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 108" width="640" height="1080"><g fill="${c}">${HEADS[i]}<path d="${i==2?SIDE:FRONT}"/></g><clipPath id="k${i}"><path d="${i==2?SIDE:FRONT}"/></clipPath><rect clip-path="url(#k${i})" x="${i==2?18:18.5}" y="66" width="27" height="42" fill="#3d6a95"/><g fill="none" stroke="#7d5a42" stroke-width=".9" stroke-linecap="round" opacity=".75">${['<path d="M32 27V63M24 34q4 5 6 1M40 34q-4 5-6 1"/>','<path d="M32 31V62M23 36q5 5 9 1 4 4 9-1M27 45H37M27 51H37M28 57H36"/>','<path d="M32 32Q38 44 34 54L30 68M36 32Q40 44 38 55L33 69Q31 73 29 71"/>'][i]}</g></svg>`;
+const figImg=[0,1,2].map(i=>{const m=new Image;m.src='data:image/svg+xml,'+encodeURIComponent(fig(i));return m});
+
+/* ---------- Speicher ---------- */
+const idb=new Promise(r=>{try{const q=indexedDB.open('koerper-zeitraffer',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const kv=async(mode,f)=>{const d=await idb;if(!d)return null;return new Promise((r,j)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>r(q.result);t.onerror=t.onabort=()=>j(t.error)})};
+let entries=[],cloudRows=[],localRows=[],cloud=null,downloads=null;
+const use=async n=>{try{return await window.claude?.use(n)??null}catch{return null}};
+const cloudReady=(async()=>{const[db,assets,user]=await Promise.all(['db','assets','user'].map(use));const id=db&&assets&&user?await user.id().catch(()=>null):null;if(id)cloud={assets,col:db.collection('data/users/'+id),path:'data/users/'+id,db};return cloud})();
+const dlReady=use('downloads').then(d=>downloads=d);
+const merge=()=>{const mine=localRows.filter(l=>!cloudRows.some(c=>c.id===l.id));entries=[...cloudRows,...mine].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts);render()};
+const loadLocal=async()=>{try{const ks=await kv('readonly',s=>s.getAllKeys())||[];localRows=[];for(const k of ks)if(String(k).startsWith('e-')){const e=await kv('readonly',s=>s.get(k));localRows.push({...e,url:URL.createObjectURL(e.blob),local:true})}}catch{}merge()};
+async function put(date,blob,id){ // nur auf diesem Gerät
+  const ts=id?+id.slice(2):Math.max(Date.now(),...localRows.map(r=>r.ts+1));id=id||'e-'+ts;if(!await idb)throw Error('Kein Speicher verfügbar');navigator.storage?.persist?.().catch(()=>{});
+  await kv('readwrite',s=>s.put({id,date,ts,blob},id));localRows=localRows.filter(r=>r.id!==id);localRows.push({id,date,ts,blob,url:URL.createObjectURL(blob),local:true});merge();return id}
+/* Aufnahmedatum als EXIF, damit Fotos es richtig einsortiert und der Import es wiederfindet */
+async function dated(blob,date){const a=new Uint8Array(await blob.arrayBuffer()),x=new Uint8Array(74),v=new DataView(x.buffer),tx=(o,t)=>[...t].forEach((c,i)=>x[o+i]=c.charCodeAt(0)),e=(o,t,k,n,w)=>{v.setUint16(o,t,true);v.setUint16(o+2,k,true);v.setUint32(o+4,n,true);v.setUint32(o+8,w,true)};
+  v.setUint16(0,0xffe1);v.setUint16(2,72);tx(4,'Exif');tx(10,'II');v.setUint16(12,42,true);v.setUint32(14,8,true);v.setUint16(18,1,true);e(20,0x8769,4,1,26);v.setUint16(36,1,true);e(38,0x9003,2,20,44);tx(54,date.replaceAll('-',':')+' 12:00:00');
+  return new Blob([a.subarray(0,2),x,a.subarray(2)],{type:'image/jpeg'})}
+async function dateOf(f){const h=new TextDecoder('latin1').decode(await f.slice(0,65536).arrayBuffer()),m=h.match(/(20\d\d):(\d\d):(\d\d) \d\d:\d\d:\d\d/)||f.name.match(/(20\d\d)-(\d\d)-(\d\d)/);return m?m.slice(1,4).join('-'):null}
+async function drop(e){
+  if(e.local){await kv('readwrite',s=>s.delete(e.id));localRows=localRows.filter(r=>r.id!==e.id)}
+  else{await cloud.db.doc(cloud.path+'/'+e.id).delete();await cloud.assets.delete(e.asset).catch(()=>{});cloudRows=cloudRows.filter(r=>r.id!==e.id)}
+  cache.delete(e.id);merge()}
+async function give(filename,data,say){
+  if(!CLAUDE)return local(filename,data,say);
+  await Promise.race([dlReady,new Promise(r=>setTimeout(r,8000))]);
+  if(!downloads){say('Sichern geht hier nicht direkt. Öffne das Bild im Verlauf und halte es gedrückt, um es zu Fotos hinzuzufügen.');return false}
+  try{await downloads.save({filename,data});say(IOS?'Übergeben. Wähle im Teilen-Menü „Bild sichern“ oder „Video sichern“, dann liegt es in deiner Galerie.':'Gesichert. Du findest die Datei bei deinen Downloads.');return true}
+  catch(x){say(x?.code==='declined'?'Nicht in die Galerie gesichert. In der App bleibt es erhalten.':x?.code==='rate_limited'?'Es ist noch eine Abfrage offen. Versuch es gleich noch einmal.':'Sichern hat hier nicht geklappt. Versuch es noch einmal aus dem Verlauf.');return false}}
+/* Eigenständige App: iPhone über das Teilen-Menü, Android und Computer als Download */
+async function local(filename,data,say){const f=new File([data],filename,{type:data.type});
+  if(IOS&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});say('Fertig. Mit „Bild sichern“ oder „Video sichern“ liegt es in deiner Galerie.');return true}
+    catch(x){say(x.name==='AbortError'?'Nicht in die Galerie gesichert. In der App bleibt es erhalten.':'Tippe noch einmal auf Sichern, um das Teilen-Menü zu öffnen.');return false}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  say(ANDROID?'Gesichert. Du findest es in deiner Galerie im Album „Download“.':'Als Datei gesichert.');return true}
+
+/* ---------- Bilder laden ---------- */
+const cache=new Map;
+function img(e){let p=cache.get(e.id);if(p){cache.delete(e.id);cache.set(e.id,p);return p}
+  p=new Promise((r,j)=>{const m=new Image;m.onload=()=>r(m);m.onerror=()=>{cache.delete(e.id);j(Error('Bild lädt nicht'))};m.src=e.url});p.catch(()=>{});
+  cache.set(e.id,p);while(cache.size>6)cache.delete(cache.keys().next().value);return p}
+async function toSource(blob){const u=URL.createObjectURL(blob);try{const m=new Image;await new Promise((r,j)=>{m.onload=r;m.onerror=()=>j(Error('Dieses Foto lässt sich nicht öffnen. Nimm bitte ein JPEG oder PNG.'));m.src=u});
+  const k=Math.min(1,2200/Math.max(m.naturalWidth,m.naturalHeight)),c=cv(m.naturalWidth*k,m.naturalHeight*k);c.getContext('2d').drawImage(m,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(u)}}
+
+/* ---------- Ausrichten ----------
+   t = {x,y,s,r}: Bildmitte liegt im 640x1080-Feld bei x,y, Maßstab s, Drehung r */
+const cover=c=>Math.max(W/c.width,H/c.height);
+function paint(g,c,t,k=1,back=true){
+  if(back){if(!c.tiny){c.tiny=cv(8,14);const q=c.tiny.getContext('2d'),z=Math.max(8/c.width,14/c.height);q.drawImage(c,4-c.width*z/2,7-c.height*z/2,c.width*z,c.height*z)}g.drawImage(c.tiny,0,0,W*k,H*k)}
+  g.save();g.translate(t.x*k,t.y*k);g.rotate(t.r);g.scale(t.s*k,t.s*k);g.drawImage(c,-c.width/2,-c.height/2);g.restore()}
+function mask(c){ // Körper vor ruhigem Hintergrund
+  const w=100,h=Math.round(c.height*100/c.width),k=cv(w,h),g=k.getContext('2d',{willReadFrequently:true});g.drawImage(c,0,0,w,h);
+  const d=g.getImageData(0,0,w,h).data,D=new Float32Array(w*h),e=6;
+  for(let y=0;y<h;y++){const L=[0,0,0],R=[0,0,0];for(let x=0;x<e;x++)for(let q=0;q<3;q++){L[q]+=d[(y*w+x)*4+q]/e;R[q]+=d[(y*w+w-1-x)*4+q]/e}
+    for(let x=0;x<w;x++){let v=0;for(let q=0;q<3;q++){const b=L[q]+(R[q]-L[q])*x/w;v+=(d[(y*w+x)*4+q]-b)**2}D[y*w+x]=Math.min(255,Math.sqrt(v))}}
+  const hi=new Float64Array(256);for(const v of D)hi[v|0]++;let sum=0;for(let i=0;i<256;i++)sum+=i*hi[i];let a=0,b=0,best=0,th=20;
+  for(let i=0;i<256;i++){a+=hi[i];if(!a)continue;const f=D.length-a;if(!f)break;b+=i*hi[i];const q=a*f*(b/a-(sum-b)/f)**2;if(q>best){best=q;th=i}}
+  th=Math.max(18,th*.8);const lab=new Int32Array(w*h);let n=0,big=0,id=0;
+  for(let i=0;i<D.length;i++)if(D[i]>th&&!lab[i]){n++;const st=[i];lab[i]=n;let s=0;while(st.length){const p=st.pop(),x=p%w;s++;for(const q of[x?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(q>=0&&q<D.length&&D[q]>th&&!lab[q]){lab[q]=n;st.push(q)}}if(s>big){big=s;id=n}}
+  const area=big/D.length;return{w,h,ok:area>.05&&area<.7,has:(x,y)=>lab[y*w+x]===id}}
+function firstGuess(c,pose){
+  const m=mask(c),q=c.width/m.w,s0=cover(c),plain={x:W/2,y:H/2,s:s0,r:0};if(!m.ok)return{t:plain,sure:false};
+  let top=-1,bot=0;const cols=new Float64Array(m.w);let tot=0,head=0,hn=0;
+  for(let y=0;y<m.h;y++){let n=0;for(let x=0;x<m.w;x++)if(m.has(x,y))n++;if(n>=3){if(top<0)top=y;bot=y}}
+  if(top<0)return{t:plain,sure:false};
+  for(let y=top;y<=bot;y++)for(let x=0;x<m.w;x++)if(m.has(x,y)){cols[x]++;tot++;if(y<top+(bot-top)*.07){head+=x;hn++}}
+  let l=0,r=m.w-1,a=0;while(l<r&&(a+=cols[l])<tot*.02)l++;a=0;while(r>l&&(a+=cols[r])<tot*.02)r--;
+  const s=bot<m.h*.97?(WAIST-HEAD)*H/((bot-top)*q*.43):(pose==2?.4:.74)*W/((r-l+1)*q),cx=(hn?head/hn:(l+r)/2)*q,cy=top*q;
+  const S=Math.min(s0*5,Math.max(s0*.6,s));return{t:{x:W/2+(c.width/2-cx)*S,y:HEAD*H+(c.height/2-cy)*S,s:S,r:0},sure:top>0}}
+function grad(g,w,h){const d=g.getImageData(0,0,w,h).data,n=w*h,L=new Float32Array(n),B=new Float32Array(n),gx=new Float32Array(n),gy=new Float32Array(n);
+  for(let i=0;i<n;i++)L[i]=d[i*4+3]>250?.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2]:-1;
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let s=0,o=1;const i=y*w+x;for(const j of[i-w-1,i-w,i-w+1,i-1,i,i+1,i+w-1,i+w,i+w+1])if(L[j]<0)o=0;else s+=L[j];B[i]=o?s/9:-1}
+  for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){const i=y*w+x;if(B[i-1]<0||B[i+1]<0||B[i-w]<0||B[i+w]<0)continue;const a=B[i+1]-B[i-1],b=B[i+w]-B[i-w],m=Math.sqrt(a*a+b*b),z=1/Math.sqrt(m+4);gx[i]=a*z;gy[i]=b*z}
+  return{gx,gy,w,h}}
+function refFeat(c,w){const h=Math.round(w*H/W),k=cv(w,h),g=k.getContext('2d',{willReadFrequently:true});g.drawImage(c,0,0,w,h);const f=grad(g,w,h),m=mask(c),P=[];let e=0;
+  for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){const i=y*w+x,u=(x/w-.5)/.32,mx=Math.min(m.w-1,x*m.w/w|0),my=Math.min(m.h-1,y*m.h/h|0);
+    let near=!m.ok;if(m.ok)for(const[a,b]of[[0,0],[4,0],[-4,0],[0,4],[0,-4]]){const X=mx+a,Y=my+b;if(X>=0&&Y>=0&&X<m.w&&Y<m.h&&m.has(X,Y))near=true}
+    const q=Math.exp(-u*u/2)*(near?1:.15)*(y<h*.32?1.8:1);if(q<.05)continue;P.push(x,y,f.gx[i],f.gy[i],q);e+=q*(f.gx[i]**2+f.gy[i]**2)}
+  return{P:new Float32Array(P),e,w,h}}
+function ncc(R,f,ox=0,oy=0){const P=R.P;let a=0,b=0;for(let i=0;i<P.length;i+=5){const x=P[i]+ox,y=P[i+1]+oy;if(x<0||y<0||x>=f.w||y>=f.h)continue;const j=y*f.w+x,u=f.gx[j],v=f.gy[j];a+=P[i+4]*(u*P[i+2]+v*P[i+3]);b+=P[i+4]*(u*u+v*v)}return a/Math.sqrt((b+R.e*.15)*R.e+1e-6)}
+async function align(src,pose,refs){
+  const z=Math.min(1,500/Math.max(src.width,src.height)),c=cv(src.width*z,src.height*z);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  const g0=firstGuess(c,pose),out=(t,score)=>({t:{x:t.x,y:t.y,s:t.s*z,r:t.r},score});
+  if(!refs.length)return{...out(g0.t),first:true,sure:g0.sure};
+  await tick();const w=40,k=w/W,R=refFeat(refs[0],w),s0=cover(c),cand=[];
+  for(const r of[0,-.06,.06]){for(let s=s0*.8;s<s0*4;s*=1.09){
+    const q=s*k,D=[c.width*q,c.height*q],C=Math.abs(Math.cos(r)),S=Math.abs(Math.sin(r)),cw=Math.round(D[0]*C+D[1]*S),ch=Math.round(D[0]*S+D[1]*C),b=cv(cw,ch),g=b.getContext('2d',{willReadFrequently:true});
+    g.translate(cw/2,ch/2);g.rotate(r);g.scale(q,q);g.drawImage(c,-c.width/2,-c.height/2);const f=grad(g,cw,ch);let top={v:-1};
+    for(let oy=-8;oy<=ch-R.h+16;oy+=2)for(let ox=-14;ox<=cw-w+14;ox+=2){const v=ncc(R,f,ox,oy);if(v>top.v)top={v,ox,oy}}
+    if(top.v>0)cand.push({v:top.v,t:{x:(cw/2-top.ox)/k,y:(ch/2-top.oy)/k,s,r}})}await tick()}
+  cand.sort((a,b)=>b.v-a.v);const list=cand.slice(0,4).map(q=>q.t);list.push(g0.t);
+  const fw=96,F=refs.map(q=>refFeat(q,fw)),b=cv(fw,F[0].h),g=b.getContext('2d',{willReadFrequently:true});
+  const val=t=>{g.clearRect(0,0,fw,b.height);paint(g,c,t,fw/W,false);const f=grad(g,fw,b.height);return F.length>1?.7*ncc(F[0],f)+.3*ncc(F[1],f):ncc(F[0],f)};
+  let best=null;
+  for(const t0 of list){let t={...t0},v=val(t),st=1;while(st>.04){let up=false;for(const[key,d]of[['x',16],['y',16],['s',.05],['r',.03]])for(const sg of[1,-1]){const n={...t};
+      if(key==='s'){const m=1+sg*d*st;n.s*=m;n.x=W/2+(n.x-W/2)*m;n.y=H*.3+(n.y-H*.3)*m}else if(key==='r'){const a=sg*d*st,X=n.x-W/2,Y=n.y-H*.3;n.r+=a;n.x=W/2+X*Math.cos(a)-Y*Math.sin(a);n.y=H*.3+X*Math.sin(a)+Y*Math.cos(a)}else n[key]+=sg*d*st;
+      const u=val(n);if(u>v){t=n;v=u;up=true}}if(!up)st/=2}if(!best||v>best.score)best={t,score:v};await tick()}
+  return out(best.t,best.score)}
+async function refsFor(i){const L=entries.length?[entries.at(-1)]:[];if(entries.length>2)L.push(entries[0]);const o=[];for(const e of L)try{const m=await img(e),c=cv(W,H);c.getContext('2d').drawImage(m,i*m.naturalWidth/3,0,m.naturalWidth/3,m.naturalHeight,0,0,W,H);o.push(c)}catch{}return o}
+
+/* ---------- Aufnahme ---------- */
+const shot=[null,null,null];
+$('slots').innerHTML=POSES.map((p,i)=>`<label class="slot" id="s${i}">${fig(i)}<canvas id="c${i}" width="${W}" height="${H}" hidden></canvas><span id="l${i}">${p}</span><input class="vh" type="file" accept="image/*" id="f${i}" aria-label="${p}: Foto aufnehmen oder auswählen"></label>`).join('');
+const say=t=>$('msg').textContent=t;
+function slots(){shot.forEach((q,i)=>{$('c'+i).hidden=!q;if(q)paint($('c'+i).getContext('2d'),q.src,q.t);$('l'+i).textContent=q?'Anpassen':POSES[i]});
+  const n=shot.filter(Boolean).length;$('save').disabled=n<3||busy;$('capt').textContent=n==3?'Alle drei Posen sind da. Tippe auf ein Foto, um es nachzujustieren.':n?`Noch ${3-n} ${n==2?'Pose':'Posen'}.`:'Tippe auf eine Pose und nimm das Foto auf.'}
+let busy=false;
+const keep=i=>{const q=shot[i];kv('readwrite',s=>q?s.put({blob:q.blob,t:q.t},'d'+i):s.delete('d'+i)).catch(()=>{})};
+let last=null;
+const older=async f=>{const d=await dateOf(f).catch(()=>null);if(d&&d<=today())$('date').value=d}; // Aufnahmedatum des Fotos übernehmen
+async function take(i,blob,open=true){$('resave').hidden=true;say(POSES[i]+' wird ausgerichtet …');
+  try{const src=await toSource(blob),refs=await refsFor(i),a=await align(src,i,refs);shot[i]={src,t:a.t,blob:await jpeg(src,.9),info:a};keep(i);slots();say('');if(open)adjust(i)}catch(e){say(e.message||'Das Foto konnte nicht geladen werden.')}}
+POSES.forEach((_,i)=>{$('f'+i).onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){older(f);take(i,f)}};$('f'+i).onclick=e=>{if(shot[i]){e.preventDefault();adjust(i)}else if(ANDROID){e.preventDefault();pick(i)}}});
+/* Android zeigt bei der Fotoauswahl oft keine Kamera an, darum hier eine eigene Wahl */
+let slot=0;const pick=i=>{slot=i;$('pickh').textContent=POSES[i];$('pick').showModal()};$('px').onclick=()=>$('pick').close();
+for(const k of['pcam','pgal'])$(k).onchange=e=>{const f=e.target.files[0];e.target.value='';$('pick').close();if(f){older(f);take(slot,f)}};
+$('resave').onclick=async()=>{if(last&&await give(last.n,last.b,say))$('resave').hidden=true};
+$('save').onclick=async()=>{if(busy)return;busy=true;$('save').disabled=true;say('Bild wird erstellt …');
+  try{const c=cv(W*3,H),g=c.getContext('2d'),one=cv(W,H),o=one.getContext('2d');shot.forEach((q,i)=>{paint(o,q.src,q.t);g.drawImage(one,i*W,0)});
+    const date=$('date').value||today(),b=await dated(await jpeg(c),date);await put(date,b);shot.fill(null);[0,1,2].forEach(keep);busy=false;slots();pos=entries.length-1;show();say('In der App gespeichert. Jetzt noch in die Galerie …');last={n:`Koerper-${date}.jpg`,b};$('date').value=today();$('resave').hidden=await give(last.n,b,say)}
+  catch(e){say('Speichern hat nicht geklappt. Deine drei Fotos sind noch da, versuch es noch einmal.')}finally{busy=false;slots()}};
+
+/* ---------- Anpassen ---------- */
+let cur=0,ref=null,base=1;
+function adraw(){const q=shot[cur];if(!q)return;const g=$('adjc').getContext('2d');paint(g,q.src,q.t);g.globalAlpha=$('ghost').value/100;g.drawImage(ref||figImg[cur],0,0,W,H);g.globalAlpha=1;
+  g.lineWidth=2;g.setLineDash([14,10]);g.strokeStyle='#ff6a3d';g.beginPath();g.moveTo(0,HEAD*H);g.lineTo(W,HEAD*H);g.moveTo(0,WAIST*H);g.lineTo(W,WAIST*H);g.moveTo(W/2,0);g.lineTo(W/2,H);g.stroke();g.setLineDash([]);
+  g.font='600 24px Barlow,sans-serif';g.lineWidth=5;g.strokeStyle='#0009';for(const[s,y]of[['Scheitel',HEAD],['Hosenbund',WAIST]]){g.strokeText(s,12,y*H-10);g.fillStyle='#fff';g.fillText(s,12,y*H-10)}}
+const sync=()=>{const t=shot[cur].t;$('zoom').value=Math.log(t.s/base)*100;$('rot').value=t.r*180/Math.PI};
+const hint=a=>a.first||!('score'in a)?'Erstes Bild: Schiebe Scheitel und Hosenbund auf die Linien.':a.score>.45?'Am letzten Bild ausgerichtet. Prüfe es kurz.':'Unsicher ausgerichtet. Bitte mit den Fingern nachschieben.';
+async function adjust(i){cur=i;$('adjh').textContent=POSES[i];ref=(await refsFor(i))[0]||null;base=shot[i].t.s;$('amsg').textContent=ref?hint(shot[i].info||{score:1}):hint({first:true});if(!$('adj').open)$('adj').showModal();sync();adraw()}
+$('aok').onclick=()=>$('adj').close();$('adj').addEventListener('close',()=>{if(shot[cur])keep(cur);slots()});
+$('ghost').oninput=adraw;
+const turn=(a,m,px,py)=>{const t=shot[cur].t,X=(t.x-px)*m,Y=(t.y-py)*m;t.r+=a;t.s*=m;t.x=px+X*Math.cos(a)-Y*Math.sin(a);t.y=py+X*Math.sin(a)+Y*Math.cos(a)};
+$('zoom').oninput=()=>{const t=shot[cur].t;turn(0,base*Math.exp($('zoom').value/100)/t.s,W/2,HEAD*H);adraw()};
+$('rot').oninput=()=>{turn($('rot').value*Math.PI/180-shot[cur].t.r,1,W/2,H*.4);adraw()};
+$('auto').onclick=async()=>{const q=shot[cur];$('auto').disabled=true;$('amsg').textContent='Wird ausgerichtet …';try{const a=await align(q.src,cur,await refsFor(cur));q.t=a.t;q.info=a;base=a.t.s;$('amsg').textContent=hint(a);sync();adraw()}finally{$('auto').disabled=false}};
+$('again').onclick=e=>{if(ANDROID){e.preventDefault();pick(cur)}};
+$('again').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){$('amsg').textContent='Neues Foto wird ausgerichtet …';take(cur,f)}};
+const pts=new Map,A=$('adjc'),at=e=>{const r=A.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+A.onpointerdown=e=>{A.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e))};
+A.onpointermove=e=>{if(!pts.has(e.pointerId))return;const o=pts.get(e.pointerId),n=at(e),t=shot[cur].t;
+  if(pts.size==1){t.x+=n[0]-o[0];t.y+=n[1]-o[1]}else{const p=[...pts].find(([k])=>k!==e.pointerId)[1],a=Math.atan2(n[1]-p[1],n[0]-p[0])-Math.atan2(o[1]-p[1],o[0]-p[0]),m=Math.hypot(n[0]-p[0],n[1]-p[1])/Math.max(1,Math.hypot(o[0]-p[0],o[1]-p[1]));turn(Math.atan2(Math.sin(a),Math.cos(a)),m,p[0],p[1])}
+  pts.set(e.pointerId,n);sync();adraw()};
+A.onpointerup=A.onpointercancel=e=>pts.delete(e.pointerId);
+A.onwheel=e=>{e.preventDefault();const[x,y]=at(e);turn(0,Math.exp(-e.deltaY/900),x,y);sync();adraw()};
+
+/* ---------- Live-Kamera ---------- */
+let stream=null,facing='environment',run=0,audio=null;
+const beep=(f,d=.12)=>{if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.3;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)};
+const stop=()=>{run++;stream?.getTracks().forEach(t=>t.stop());stream=null;$('vid').srcObject=null;$('count').textContent=''};
+async function start(){stop();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1920}}});$('vid').srcObject=stream;$('mir').className=facing==='user'?'mir':'';await $('vid').play().catch(()=>{})}
+async function cghost(i){$('camh').textContent=POSES[i];const r=(await refsFor(i))[0]||figImg[i],g=$('cg').getContext('2d');g.clearRect(0,0,W,H);g.drawImage(r,0,0,W,H)}
+const nocam=()=>{$('live').hidden=true;say('Die Live-Kamera ist nicht freigegeben. Tippe stattdessen auf eine Pose, das öffnet deine normale Kamera.')};
+$('live').onclick=async()=>{try{await start();const i=Math.max(0,shot.findIndex(q=>!q));await cghost(i);$('cam').showModal()}catch{stop();nocam()}};
+$('flip').onclick=async()=>{facing=facing==='user'?'environment':'user';$('go').disabled=false;try{await start()}catch{$('cmsg').textContent='Diese Kamera ist nicht verfügbar.'}};
+$('cx').onclick=()=>$('cam').close();$('cam').addEventListener('close',stop);
+$('go').onclick=async()=>{const me=++run;awake();$('go').disabled=true;try{audio=audio||new(window.AudioContext||window.webkitAudioContext);audio.resume()}catch{}
+  const got=[],todo=[0,1,2].filter(i=>!shot[i]);if(!todo.length)todo.push(0,1,2);
+  for(const i of todo){await cghost(i);for(let n=+$('delay').value;n>0;n--){if(me!==run){$('go').disabled=false;return}$('count').textContent=n;if(n<4)beep(880);await new Promise(r=>setTimeout(r,1000))}
+    if(me!==run){$('go').disabled=false;return}
+    const v=$('vid'),c=cv(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);$('count').textContent='';beep(1320,.5);got.push([i,await jpeg(c,.95)]);await new Promise(r=>setTimeout(r,700))}
+  $('go').disabled=false;$('cam').close();for(const[i,b]of got)await take(i,b,false);say('Fertig. Tippe auf ein Foto, um die Ausrichtung zu prüfen.')};
+(async()=>{if(!navigator.mediaDevices?.getUserMedia)return;if(window.claude){const p=await use('permissions');try{if(p&&await p.state('camera')==='unavailable')return}catch{}}$('live').hidden=false})();
+
+/* ---------- Zeitraffer ---------- */
+let pos=0,playing=false,filming=false,token=0;const S=$('stage'),sg=S.getContext('2d');
+function frame(a,b,mix,date){sg.globalAlpha=1;sg.drawImage(a,0,0,1920,1080);if(b&&mix>0){sg.globalAlpha=mix;sg.drawImage(b,0,0,1920,1080);sg.globalAlpha=1}
+  if($('stamp').checked){sg.font='700 52px "Barlow Semi Condensed",sans-serif';const t=nice(date),w=sg.measureText(t).width;sg.fillStyle='#14202cd0';sg.fillRect(0,1080-88,w+64,88);sg.fillStyle='#fff';sg.fillText(t,32,1080-28)}}
+async function show(){if(filming)return;const n=entries.length;pos=Math.max(0,Math.min(n-1,pos));$('scrub').max=Math.max(0,n-1);$('scrub').value=pos;if(!n){sg.fillStyle='#0b1015';sg.fillRect(0,0,1920,1080);sg.globalAlpha=.35;figImg.forEach((m,i)=>sg.drawImage(m,i*W,0,W,H));sg.globalAlpha=1;return}
+  const me=token,e=entries[pos];try{const m=await img(e);if(me===token&&entries[pos]===e)frame(m,null,0,e.date)}catch{$('vmsg').textContent='Ein Bild konnte nicht geladen werden.'}}
+async function roll(me,rec){const L=[...entries];let i=rec||pos>=L.length-1?0:pos,a=await img(L[i]);
+  while(me===token){const nx=L[i+1];let b=null;const next=nx&&img(nx);if(L[i+2])img(L[i+2]);
+    if(next){if(rec?.state==='recording')rec.pause();b=await next;if(me!==token)return false;if(rec?.state==='paused')rec.resume()}
+    const hold=+$('speed').value*1000*(rec&&(!nx||!i)?2:1),t0=performance.now(),fd=$('fade').checked?.5:0;pos=i;$('scrub').value=i;
+    await new Promise(done=>{const f=()=>{const p=Math.min(1,(performance.now()-t0)/hold);if(me!==token)return done();frame(a,b,fd&&b?Math.max(0,(p-1+fd)/fd):0,L[i].date);p<1?requestAnimationFrame(f):done()};f()});
+    if(!nx)return me===token;i++;a=b;if(rec)$('vmsg').textContent=`Video wird erstellt: Bild ${i+1} von ${L.length}. Lass die App so lange offen.`}
+  return false}
+const ui=()=>{const ok=entries.length>1;$('play').disabled=!ok||filming;$('make').disabled=!ok||filming;$('play').textContent=playing?'Anhalten':'Abspielen';$('scrub').disabled=filming};
+$('play').onclick=async()=>{const me=++token;if(playing){playing=false;ui();return show()}playing=true;ui();try{await roll(me)}catch{$('vmsg').textContent='Ein Bild konnte nicht geladen werden.'}if(me===token){playing=false;ui()}};
+$('scrub').oninput=()=>{token++;playing=false;ui();pos=+$('scrub').value;show()};
+const sp=()=>$('speedt').textContent=(+$('speed').value).toLocaleString('de-DE',{minimumFractionDigits:1})+' s je Bild';
+for(const k of['speed','fade','stamp']){const e=$(k),c=e.type==='checkbox',o=pref(k);if(o!==null)c?e.checked=o==='1':e.value=o;e.addEventListener('input',()=>{pref(k,c?+e.checked:e.value);sp();if(!playing)show()})}sp();
+let film=null;
+$('make').onclick=async()=>{const type=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));
+  if(!type||!S.captureStream){$('vmsg').textContent='Dieses Gerät kann hier kein Video erzeugen. Öffne die App in Safari oder am Computer.';return}
+  const me=++token,wl=awake();playing=false;filming=true;$('done').hidden=true;ui();$('vmsg').textContent='Video wird vorbereitet …';
+  try{const a=await img(entries[0]);frame(a,null,0,entries[0].date);const st=S.captureStream(30),rec=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:12e6}),parts=[];rec.ondataavailable=e=>e.data.size&&parts.push(e.data);const end=new Promise((r,j)=>{rec.onstop=r;rec.onerror=j});rec.start();
+    let ok=false;try{ok=await roll(me,rec)}finally{if(rec.state!=='inactive')rec.stop();await end;st.getTracks().forEach(t=>t.stop())}
+    if(!ok||!parts.length)throw 0;if(film)URL.revokeObjectURL(film.url);const b=new Blob(parts,{type:type.split(';')[0]});film={b,url:URL.createObjectURL(b),ext:type.includes('mp4')?'mp4':'webm'};$('film').src=film.url;$('done').hidden=false;$('vmsg').textContent='Dein Video ist fertig.'}
+  catch{$('vmsg').textContent='Das Video wurde nicht fertig. Versuch es noch einmal und lass die App dabei offen.'}
+  filming=false;wl?.then(w=>w?.release());ui();show()};
+$('vsave').onclick=()=>film&&give(`Koerper-Zeitraffer-${today()}.${film.ext}`,film.b,t=>$('vmsg').textContent=t);
+
+/* ---------- Verlauf ---------- */
+let seen=null,sure=false;
+function render(){const L=$('list');L.textContent='';[...entries].reverse().forEach(e=>{const b=document.createElement('button'),m=document.createElement('img'),t=document.createElement('b');m.loading='lazy';m.alt='';m.src=e.url;t.textContent=nice(e.date);b.append(m,t);b.onclick=()=>{seen=e;sure=false;$('idel').textContent='Löschen';$('imsg').textContent='';$('viewh').textContent=nice(e.date);$('vimg').src=e.url;$('vdate').value=e.date;$('vdate').disabled=!e.local;$('vimg').alt='Drei Posen vom '+nice(e.date);$('view').showModal()};L.append(b)});
+  $('none').hidden=!!entries.length;$('move').hidden=!cloudRows.length;if(entries.length>1&&$('vmsg').textContent.startsWith('Ab zwei'))$('vmsg').textContent='';
+  const step=+$('rhythm').value,l=entries.at(-1);if(l){const[y,m,d]=l.date.split('-').map(Number),x=today(new Date(y,m-1,d+step));$('due').textContent=x<=today()?'Heute ist ein neues Bild dran':'Nächstes Bild: '+nice(x)}else $('due').textContent='Drei Posen, ein Bild';
+  if(!playing&&!filming){pos=Math.max(0,entries.length-1);show()}ui()}
+$('vx').onclick=()=>$('view').close();
+$('isave').onclick=async()=>{const e=seen;try{const b=e.blob||await img(e).then(m=>{const c=cv(m.naturalWidth,m.naturalHeight);c.getContext('2d').drawImage(m,0,0);return jpeg(c,.95)}).then(b=>dated(b,e.date));await give(`Koerper-${e.date}.jpg`,b,t=>$('imsg').textContent=t)}catch{$('imsg').textContent='Das Bild konnte nicht geladen werden.'}};
+$('idel').onclick=async()=>{if(!sure){sure=true;$('idel').textContent='Endgültig löschen?';return}try{token++;playing=false;await drop(seen);$('view').close()}catch{$('imsg').textContent='Löschen hat nicht geklappt.'}};
+$('vdate').onchange=async()=>{const d=$('vdate').value,e=seen;if(!d||!e.local||d===e.date)return;try{await kv('readwrite',s=>s.put({id:e.id,date:d,ts:e.ts,blob:e.blob},e.id));e.date=d;$('viewh').textContent=nice(d);$('imsg').textContent='Datum geändert.';merge()}catch{$('imsg').textContent='Das Datum konnte nicht geändert werden.'}};
+$('imp').onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';let ok=0,dup=0,bad=0,guess=0;for(const f of fs){$('lmsg').textContent=`Bild ${ok+dup+bad+1} von ${fs.length} wird eingelesen …`;try{const c=await toSource(f);if(Math.abs(c.width/c.height-16/9)>.03){bad++;continue}
+    let d=await dateOf(f);if(!d){d=today(new Date(f.lastModified));guess++}else if(entries.some(e=>e.date===d)){dup++;continue}await put(d,f.type==='image/jpeg'?new Blob([f],{type:f.type}):await dated(await jpeg(c),d));ok++}catch{bad++}}
+  $('lmsg').textContent=fs.length?`${ok} eingelesen`+(dup?`, ${dup} schon vorhanden`:'')+(bad?`, ${bad} nicht lesbar oder kein fertiges Dreierbild`:'')+'.'+(guess?` Bei ${guess} fehlte das Datum. Tippe das Bild an, um es zu prüfen.`:''):''};
+$('move').onclick=async()=>{$('move').disabled=true;const rows=[...cloudRows];let n=0;try{for(const e of rows){$('lmsg').textContent=`Bild ${n+1} von ${rows.length} wird geholt …`;const q=await fetch(e.url);if(!q.ok)throw 0;await put(e.date,await q.blob(),e.id);const back=await kv('readonly',s=>s.get(e.id));if(!back?.blob?.size)throw 0;
+    await cloud.assets.delete(e.asset);await cloud.db.doc(cloud.path+'/'+e.id).delete();cloudRows=cloudRows.filter(r=>r.id!==e.id);merge();n++}$('lmsg').textContent='Alle Bilder liegen jetzt auf diesem Gerät und sind aus dem Konto gelöscht.'}catch{$('lmsg').textContent=`${n} von ${rows.length} Bildern geholt. Versuch es für den Rest noch einmal.`}$('move').disabled=false};
+$('rhythm').value=pref('rhythm')||'7';$('rhythm').onchange=()=>{pref('rhythm',$('rhythm').value);render()};
+$('date').value=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!shot.some(Boolean))$('date').value=today()});
+
+/* ---------- Version ---------- */
+$('ver').textContent='Version '+VERSION;
+const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0);return false};
+async function check(){if(CLAUDE||!location.protocol.startsWith('http'))return;try{const t=await(await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text(),v=t.match(/VERSION='([\d.]+)'/)?.[1];if(v&&newer(v,VERSION)){$('upd').hidden=false;$('upd').textContent=`Version ${v} ist da. Jetzt laden`;$('upd').onclick=()=>location.replace(location.pathname+'?v='+v)}}catch{}}
+check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+if(!CLAUDE&&'serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- Start ---------- */
+figImg[2].decode().then(()=>{if(!entries.length)show()}).catch(()=>{});slots();ui();show();
+(async()=>{await loadLocal();
+  for(let i=0;i<3;i++)try{const q=await kv('readonly',s=>s.get('d'+i));if(q&&!shot[i])shot[i]={src:await toSource(q.blob),t:q.t,blob:q.blob}}catch{}slots();
+  const home=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  $('where').textContent='Alle Fotos bleiben auf diesem Gerät und werden nicht hochgeladen. '+(home?'Löschst du die App vom Startbildschirm, können auch die Bilder weg sein. ':CLAUDE?'Das Handy kann diesen Speicher aber leeren, zum Beispiel wenn du die App länger nicht öffnest. ':'Der Browser kann diesen Speicher aber leeren. Lege die App deshalb auf den Startbildschirm: '+(ANDROID?'im Browser-Menü „Zum Startbildschirm hinzufügen“ oder „App installieren“. ':'in Safari über Teilen und „Zum Home-Bildschirm“. '))+'Sichere jedes Bild in deiner Galerie, von dort kannst du den Verlauf wiederherstellen.';
+  const c=await cloudReady;if(c)c.col.onSnapshot(s=>{cloudRows=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.asset&&r.date).map(r=>({...r,url:'/_blob/'+r.asset}));merge()},()=>{})})();
+}
+</script></body></html>
