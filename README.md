@@ -7,7 +7,7 @@ Web-App für Fortschrittsfotos im Sport. Läuft auf iPhone und Android im Browse
 - die drei Posen werden zu einem Bild (1920 × 1080) zusammengesetzt und in der Galerie gesichert
 - ab zwei Bildern: Zeitraffer abspielen und als Video sichern
 
-**Aktuelle Version: 1.0** (steht in der App unter dem Titel)
+**Aktuelle Version: 1.1** (steht in der App unter dem Titel)
 
 ## App öffnen
 

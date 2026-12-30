@@ -44,7 +44,7 @@ input,select{font:16px Barlow,system-ui,sans-serif;color:inherit;accent-color:va
 <p id="capt">Tippe auf eine Pose und nimm das Foto auf.</p>
 <div class="row"><button id="live" hidden>Mit Selbstauslöser aufnehmen</button></div>
 <div class="row" style="margin-top:10px"><label><span class="vh">Datum</span><input type="date" id="date"></label><button class="main" id="save" disabled>Bild erstellen und sichern</button></div>
-<p id="msg" role="status"></p><button id="resave" hidden style="margin-top:8px">In Galerie sichern</button>
+<p id="msg" role="status"></p>
 </div></section>
 
 <style>
@@ -103,11 +103,11 @@ dialog[open]{display:flex;flex-direction:column}
 <style>#pick{width:min(92vw,360px);height:fit-content;margin:auto;border-radius:14px;padding:18px}#pick[open]{display:grid;gap:12px}#pick::backdrop{background:#000a}</style>
 <dialog id="pick" aria-labelledby="pickh"><h3 id="pickh"></h3><label class="btn" for="pcam" style="background:var(--hot);color:#1d0d06;border-color:var(--hot)">Foto aufnehmen</label><label class="btn" for="pgal">Aus Galerie wählen</label><button id="px">Abbrechen</button><input class="vh" type="file" id="pcam" accept="image/*" capture="environment"><input class="vh" type="file" id="pgal" accept="image/*"></dialog>
 
-<dialog id="view" aria-labelledby="viewh"><div class="bar"><h3 id="viewh"></h3><button id="vx">Schließen</button></div><div class="fit"><img id="vimg" alt=""></div><p id="imsg" role="status" style="text-align:center;padding:6px 14px"></p><div class="tools"><label>Datum<input type="date" id="vdate" style="min-height:44px;padding:6px 10px;border-radius:8px;border:0;background:#fff;color:#14202c;color-scheme:light"></label><div class="row"><button class="main" id="isave">In Fotos sichern</button><button id="idel">Löschen</button></div></div></dialog>
+<dialog id="view" aria-labelledby="viewh"><div class="bar"><h3 id="viewh"></h3><button id="vx">Schließen</button></div><div class="fit"><img id="vimg" alt=""></div><p id="imsg" role="status" style="text-align:center;padding:6px 14px"></p><div class="tools"><label>Datum<input type="date" id="vdate" style="min-height:44px;padding:6px 10px;border-radius:8px;border:0;background:#fff;color:#14202c;color-scheme:light"></label><div class="row"><button class="main" id="isave">In Galerie sichern</button><button id="idel">Löschen</button></div></div></dialog>
 
 <script>
 {
-const VERSION='1.0'; // bei jeder Änderung erhöhen, auch in sw.js
+const VERSION='1.1'; // bei jeder Änderung erhöhen, auch in sw.js
 const $=i=>document.getElementById(i),W=640,H=1080,POSES=['Rücken','Vorne','Seite'],HEAD=.085,WAIST=.69;
 const CLAUDE=!!window.claude,IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,ANDROID=/Android/.test(navigator.userAgent);
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>null);
@@ -139,7 +139,7 @@ async function put(date,blob,id){ // nur auf diesem Gerät
   await kv('readwrite',s=>s.put({id,date,ts,blob},id));localRows=localRows.filter(r=>r.id!==id);localRows.push({id,date,ts,blob,url:URL.createObjectURL(blob),local:true});merge();return id}
 /* Aufnahmedatum als EXIF, damit Fotos es richtig einsortiert und der Import es wiederfindet */
 async function dated(blob,date){const a=new Uint8Array(await blob.arrayBuffer()),x=new Uint8Array(74),v=new DataView(x.buffer),tx=(o,t)=>[...t].forEach((c,i)=>x[o+i]=c.charCodeAt(0)),e=(o,t,k,n,w)=>{v.setUint16(o,t,true);v.setUint16(o+2,k,true);v.setUint32(o+4,n,true);v.setUint32(o+8,w,true)};
-  v.setUint16(0,0xffe1);v.setUint16(2,72);tx(4,'Exif');tx(10,'II');v.setUint16(12,42,true);v.setUint32(14,8,true);v.setUint16(18,1,true);e(20,0x8769,4,1,26);v.setUint16(36,1,true);e(38,0x9003,2,20,44);tx(54,date.replaceAll('-',':')+' 12:00:00');
+  v.setUint16(0,0xffe1);v.setUint16(2,72);tx(4,'Exif');tx(10,'II');v.setUint16(12,42,true);v.setUint32(14,8,true);v.setUint16(18,1,true);e(20,0x8769,4,1,26);v.setUint16(36,1,true);e(38,0x9003,2,20,44);tx(54,date.replaceAll('-',':')+' '+(date===today()?new Date().toTimeString().slice(0,8):'12:00:00'));
   return new Blob([a.subarray(0,2),x,a.subarray(2)],{type:'image/jpeg'})}
 async function dateOf(f){const h=new TextDecoder('latin1').decode(await f.slice(0,65536).arrayBuffer()),m=h.match(/(20\d\d):(\d\d):(\d\d) \d\d:\d\d:\d\d/)||f.name.match(/(20\d\d)-(\d\d)-(\d\d)/);return m?m.slice(1,4).join('-'):null}
 async function drop(e){
@@ -154,8 +154,8 @@ async function give(filename,data,say){
   catch(x){say(x?.code==='declined'?'Nicht in die Galerie gesichert. In der App bleibt es erhalten.':x?.code==='rate_limited'?'Es ist noch eine Abfrage offen. Versuch es gleich noch einmal.':'Sichern hat hier nicht geklappt. Versuch es noch einmal aus dem Verlauf.');return false}}
 /* Eigenständige App: iPhone über das Teilen-Menü, Android und Computer als Download */
 async function local(filename,data,say){const f=new File([data],filename,{type:data.type});
-  if(IOS&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});say('Fertig. Mit „Bild sichern“ oder „Video sichern“ liegt es in deiner Galerie.');return true}
-    catch(x){say(x.name==='AbortError'?'Nicht in die Galerie gesichert. In der App bleibt es erhalten.':'Tippe noch einmal auf Sichern, um das Teilen-Menü zu öffnen.');return false}}
+  if(IOS&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});say('Hast du „Bild sichern“ oder „Video sichern“ gewählt, liegt es jetzt in deiner Galerie, einsortiert unter dem Aufnahmedatum.');return true}
+    catch(x){say(x.name==='AbortError'?'Noch nicht in der Galerie. Tippe auf „In Galerie sichern“ und wähle „Bild sichern“.':'Tippe unten auf „In Galerie sichern“ und wähle dann „Bild sichern“.');return false}}
   const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   say(ANDROID?'Gesichert. Du findest es in deiner Galerie im Album „Download“.':'Als Datei gesichert.');return true}
 
@@ -227,23 +227,28 @@ async function refsFor(i){const L=entries.length?[entries.at(-1)]:[];if(entries.
 const shot=[null,null,null];
 $('slots').innerHTML=POSES.map((p,i)=>`<label class="slot" id="s${i}">${fig(i)}<canvas id="c${i}" width="${W}" height="${H}" hidden></canvas><span id="l${i}">${p}</span><input class="vh" type="file" accept="image/*" id="f${i}" aria-label="${p}: Foto aufnehmen oder auswählen"></label>`).join('');
 const say=t=>$('msg').textContent=t;
-function slots(){shot.forEach((q,i)=>{$('c'+i).hidden=!q;if(q)paint($('c'+i).getContext('2d'),q.src,q.t);$('l'+i).textContent=q?'Anpassen':POSES[i]});
+function slots(){if(!busy)prep().catch(()=>{});shot.forEach((q,i)=>{$('c'+i).hidden=!q;if(q)paint($('c'+i).getContext('2d'),q.src,q.t);$('l'+i).textContent=q?'Anpassen':POSES[i]});
   const n=shot.filter(Boolean).length;$('save').disabled=n<3||busy;$('capt').textContent=n==3?'Alle drei Posen sind da. Tippe auf ein Foto, um es nachzujustieren.':n?`Noch ${3-n} ${n==2?'Pose':'Posen'}.`:'Tippe auf eine Pose und nimm das Foto auf.'}
 let busy=false;
 const keep=i=>{const q=shot[i];kv('readwrite',s=>q?s.put({blob:q.blob,t:q.t},'d'+i):s.delete('d'+i)).catch(()=>{})};
 let last=null;
-const older=async f=>{const d=await dateOf(f).catch(()=>null);if(d&&d<=today())$('date').value=d}; // Aufnahmedatum des Fotos übernehmen
-async function take(i,blob,open=true){$('resave').hidden=true;say(POSES[i]+' wird ausgerichtet …');
+const older=async f=>{const d=await dateOf(f).catch(()=>null);if(d&&d<=today()){$('date').value=d;prep().catch(()=>{})}}; // Aufnahmedatum des Fotos übernehmen
+async function take(i,blob,open=true){say(POSES[i]+' wird ausgerichtet …');
   try{const src=await toSource(blob),refs=await refsFor(i),a=await align(src,i,refs);shot[i]={src,t:a.t,blob:await jpeg(src,.9),info:a};keep(i);slots();say('');if(open)adjust(i)}catch(e){say(e.message||'Das Foto konnte nicht geladen werden.')}}
 POSES.forEach((_,i)=>{$('f'+i).onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){older(f);take(i,f)}};$('f'+i).onclick=e=>{if(shot[i]){e.preventDefault();adjust(i)}else if(ANDROID){e.preventDefault();pick(i)}}});
 /* Android zeigt bei der Fotoauswahl oft keine Kamera an, darum hier eine eigene Wahl */
 let slot=0;const pick=i=>{slot=i;$('pickh').textContent=POSES[i];$('pick').showModal()};$('px').onclick=()=>$('pick').close();
 for(const k of['pcam','pgal'])$(k).onchange=e=>{const f=e.target.files[0];e.target.value='';$('pick').close();if(f){older(f);take(slot,f)}};
-$('resave').onclick=async()=>{if(last&&await give(last.n,last.b,say))$('resave').hidden=true};
-$('save').onclick=async()=>{if(busy)return;busy=true;$('save').disabled=true;say('Bild wird erstellt …');
-  try{const c=cv(W*3,H),g=c.getContext('2d'),one=cv(W,H),o=one.getContext('2d');shot.forEach((q,i)=>{paint(o,q.src,q.t);g.drawImage(one,i*W,0)});
-    const date=$('date').value||today(),b=await dated(await jpeg(c),date);await put(date,b);shot.fill(null);[0,1,2].forEach(keep);busy=false;slots();pos=entries.length-1;show();say('In der App gespeichert. Jetzt noch in die Galerie …');last={n:`Koerper-${date}.jpg`,b};$('date').value=today();$('resave').hidden=await give(last.n,b,say)}
-  catch(e){say('Speichern hat nicht geklappt. Deine drei Fotos sind noch da, versuch es noch einmal.')}finally{busy=false;slots()}};
+/* Das Bild wird vorab gebaut: Das iPhone öffnet das Teilen-Menü nur direkt beim Tippen */
+let ready=null,build=0;
+async function prep(){const v=++build;ready=null;if(shot.some(q=>!q))return;const d=$('date').value||today();
+  const c=cv(W*3,H),g=c.getContext('2d'),one=cv(W,H),o=one.getContext('2d');shot.forEach((q,i)=>{paint(o,q.src,q.t);g.drawImage(one,i*W,0)});const b=await dated(await jpeg(c),d);if(v===build)ready={b,d}}
+$('date').addEventListener('change',()=>prep().catch(()=>{}));
+$('save').onclick=async()=>{if(busy)return;busy=true;let id=null,note='';
+  try{if(!ready||ready.d!==($('date').value||today()))await prep();const{b,d}=ready,out=give(`Koerper-${d}.jpg`,b,t=>note=t);$('save').disabled=true;say('Bild wird gespeichert …');
+    id=await put(d,b);await out;shot.fill(null);[0,1,2].forEach(keep);$('date').value=today();say('In der App gespeichert.')}
+  catch{say('Speichern hat nicht geklappt. Deine drei Fotos sind noch da, versuch es noch einmal.')}finally{busy=false;slots()}
+  const e=entries.find(x=>x.id===id);if(e){pos=entries.indexOf(e);show();look(e,note)}};
 
 /* ---------- Anpassen ---------- */
 let cur=0,ref=null,base=1;
@@ -318,7 +323,8 @@ $('vsave').onclick=()=>film&&give(`Koerper-Zeitraffer-${today()}.${film.ext}`,fi
 
 /* ---------- Verlauf ---------- */
 let seen=null,sure=false;
-function render(){const L=$('list');L.textContent='';[...entries].reverse().forEach(e=>{const b=document.createElement('button'),m=document.createElement('img'),t=document.createElement('b');m.loading='lazy';m.alt='';m.src=e.url;t.textContent=nice(e.date);b.append(m,t);b.onclick=()=>{seen=e;sure=false;$('idel').textContent='Löschen';$('imsg').textContent='';$('viewh').textContent=nice(e.date);$('vimg').src=e.url;$('vdate').value=e.date;$('vdate').disabled=!e.local;$('vimg').alt='Drei Posen vom '+nice(e.date);$('view').showModal()};L.append(b)});
+function look(e,note=''){seen=e;sure=false;$('idel').textContent='Löschen';$('imsg').textContent=note;$('viewh').textContent=nice(e.date);$('vimg').src=e.url;$('vdate').value=e.date;$('vdate').disabled=!e.local;$('vimg').alt='Drei Posen vom '+nice(e.date);if(!$('view').open)$('view').showModal()}
+function render(){const L=$('list');L.textContent='';[...entries].reverse().forEach(e=>{const b=document.createElement('button'),m=document.createElement('img'),t=document.createElement('b');m.loading='lazy';m.alt='';m.src=e.url;t.textContent=nice(e.date);b.append(m,t);b.onclick=()=>look(e);L.append(b)});
   $('none').hidden=!!entries.length;$('move').hidden=!cloudRows.length;if(entries.length>1&&$('vmsg').textContent.startsWith('Ab zwei'))$('vmsg').textContent='';
   const step=+$('rhythm').value,l=entries.at(-1);if(l){const[y,m,d]=l.date.split('-').map(Number),x=today(new Date(y,m-1,d+step));$('due').textContent=x<=today()?'Heute ist ein neues Bild dran':'Nächstes Bild: '+nice(x)}else $('due').textContent='Drei Posen, ein Bild';
   if(!playing&&!filming){pos=Math.max(0,entries.length-1);show()}ui()}
