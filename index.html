@@ -42,7 +42,7 @@ input,select{font:16px Barlow,system-ui,sans-serif;color:inherit;accent-color:va
 <button class="main" id="upd" hidden style="width:100%;margin-bottom:14px"></button>
 <div id="slots"></div>
 <p id="capt">Tippe auf eine Pose und nimm das Foto auf.</p>
-<div class="row"><button id="live" hidden>Mit Selbstauslöser aufnehmen</button></div>
+<div class="row"><label class="btn" for="trio">3 Fotos auf einmal wählen</label><input class="vh" type="file" id="trio" accept="image/*" multiple><button id="live" hidden>Mit Selbstauslöser aufnehmen</button></div>
 <div class="row" style="margin-top:10px"><label><span class="vh">Datum</span><input type="date" id="date"></label><button class="main" id="save" disabled>Bild erstellen und sichern</button></div>
 <label style="display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px"><input type="checkbox" id="even" checked style="width:22px;height:22px;flex:none">Hintergrund-Helligkeit angleichen</label>
 <p id="msg" role="status"></p>
@@ -111,7 +111,7 @@ dialog[open]{display:flex;flex-direction:column}
 
 <script>
 {
-const VERSION='1.3'; // bei jeder Änderung erhöhen, auch in sw.js
+const VERSION='1.4'; // bei jeder Änderung erhöhen, auch in sw.js
 const $=i=>document.getElementById(i),W=640,H=1080,POSES=['Rücken','Vorne','Seite'],HEAD=.085,WAIST=.69;
 const CLAUDE=!!window.claude,IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,ANDROID=/Android/.test(navigator.userAgent);
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>null);
@@ -273,6 +273,13 @@ async function prep(){const v=++build;ready=null;if(shot.some(q=>!q))return;cons
   const c=cv(W*3,H),g=c.getContext('2d'),one=cv(W,H),o=one.getContext('2d');shot.forEach((q,i)=>{paint(o,q.src,q.t);g.drawImage(one,i*W,0)});const b=await dated(await jpeg(c),d);if(v===build)ready={b,d,T}}
 $('even').checked=pref('even')!=='0';$('even').onchange=()=>{pref('even',+$('even').checked);retone().then(slots).catch(()=>{})};$('evenall').onclick=evenAll;
 $('date').addEventListener('change',()=>prep().catch(()=>{}));
+/* Drei Fotos aus der normalen Kamera (z. B. mit Selfie-Stick-Auslöser), sortiert nach Aufnahmezeit */
+const shotTime=async f=>{const h=new TextDecoder('latin1').decode(await f.slice(0,65536).arrayBuffer()),L=h.match(/20\d\d:\d\d:\d\d \d\d:\d\d:\d\d/g);return L?L.sort()[0]:null};
+$('trio').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;const free=[0,1,2].filter(i=>!shot[i]),to=fs.length===3?[0,1,2]:free;
+  if(fs.length>3||fs.length>to.length){say('Bitte wähle genau drei Fotos: Rücken, Vorne und Seite.');return}
+  const T=await Promise.all(fs.map(f=>shotTime(f).catch(()=>null))),L=fs.map((f,i)=>({f,t:T[i],m:f.lastModified}));L.sort(T.every(Boolean)?(a,b)=>a.t<b.t?-1:a.t>b.t?1:0:(a,b)=>a.m-b.m);
+  await older(L[0].f);for(let n=0;n<L.length;n++)await take(to[n],L[n].f,false);
+  if(shot.every(Boolean))say('Zugeordnet nach Aufnahmezeit: Rücken, Vorne, Seite. Tippe auf ein Foto, um die Ausrichtung zu prüfen.')};
 $('save').onclick=async()=>{if(busy)return;busy=true;let id=null,note='';
   try{if(!ready||ready.d!==($('date').value||today()))await prep();const{b,d,T}=ready,out=give(`Koerper-${d}.jpg`,b,t=>note=t);$('save').disabled=true;say('Bild wird gespeichert …');
     if(T)await kv('readwrite',s=>s.put(T,'tone')).catch(()=>{});id=await put(d,b,null,key(T));await out;shot.fill(null);[0,1,2].forEach(keep);$('date').value=today();say('In der App gespeichert.')}
@@ -304,18 +311,21 @@ A.onpointerup=A.onpointercancel=e=>pts.delete(e.pointerId);
 A.onwheel=e=>{e.preventDefault();const[x,y]=at(e);turn(0,Math.exp(-e.deltaY/900),x,y);sync();adraw()};
 
 /* ---------- Live-Kamera ---------- */
-let stream=null,facing='environment',run=0,audio=null;
+let stream=null,facing='environment',run=0,audio=null,now=false;
 const beep=(f,d=.12)=>{if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.3;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)};
 const stop=()=>{run++;stream?.getTracks().forEach(t=>t.stop());stream=null;$('vid').srcObject=null;$('count').textContent=''};
 async function start(){stop();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1920}}});$('vid').srcObject=stream;$('mir').className=facing==='user'?'mir':'';await $('vid').play().catch(()=>{})}
 async function cghost(i){$('camh').textContent=POSES[i];const r=(await refsFor(i))[0]||figImg[i],g=$('cg').getContext('2d');g.clearRect(0,0,W,H);g.drawImage(r,0,0,W,H)}
 const nocam=()=>{$('live').hidden=true;say('Die Live-Kamera ist nicht freigegeben. Tippe stattdessen auf eine Pose, das öffnet deine normale Kamera.')};
-$('live').onclick=async()=>{try{await start();const i=Math.max(0,shot.findIndex(q=>!q));await cghost(i);$('cam').showModal()}catch{stop();nocam()}};
+$('live').onclick=async()=>{try{await start();const i=Math.max(0,shot.findIndex(q=>!q));await cghost(i);$('cam').showModal();$('go').focus()}catch{stop();nocam()}};
 $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user';$('go').disabled=false;try{await start()}catch{$('cmsg').textContent='Diese Kamera ist nicht verfügbar.'}};
+/* Bluetooth-Auslöser, die Enter senden, lösen sofort aus. Reine Lautstärke-Tasten gibt das Handy nicht an Webseiten weiter */
+document.addEventListener('keydown',e=>{if(!$('cam').open||e.repeat||!['Enter','AudioVolumeUp','VolumeUp','Camera'].includes(e.key)||$('cx')===document.activeElement||$('flip')===document.activeElement||$('delay')===document.activeElement)return;e.preventDefault();now=true;if(!$('go').disabled)$('go').click()},true);
+$('cam').addEventListener('close',()=>now=false);
 $('cx').onclick=()=>$('cam').close();$('cam').addEventListener('close',stop);
 $('go').onclick=async()=>{const me=++run;awake();$('go').disabled=true;try{audio=audio||new(window.AudioContext||window.webkitAudioContext);audio.resume()}catch{}
   const got=[],todo=[0,1,2].filter(i=>!shot[i]);if(!todo.length)todo.push(0,1,2);
-  for(const i of todo){await cghost(i);for(let n=+$('delay').value;n>0;n--){if(me!==run){$('go').disabled=false;return}$('count').textContent=n;if(n<4)beep(880);await new Promise(r=>setTimeout(r,1000))}
+  for(const i of todo){await cghost(i);for(let n=+$('delay').value;n>0&&!now;n--){if(me!==run){$('go').disabled=false;return}$('count').textContent=n;if(n<4)beep(880);for(let q=0;q<10&&!now;q++)await new Promise(r=>setTimeout(r,100))}now=false;
     if(me!==run){$('go').disabled=false;return}
     const v=$('vid'),c=cv(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);$('count').textContent='';beep(1320,.5);got.push([i,await jpeg(c,.95)]);await new Promise(r=>setTimeout(r,700))}
   $('go').disabled=false;$('cam').close();for(const[i,b]of got)await take(i,b,false);say('Fertig. Tippe auf ein Foto, um die Ausrichtung zu prüfen.')};
