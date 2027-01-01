@@ -6,9 +6,10 @@ Web-App für Fortschrittsfotos im Sport. Läuft auf iPhone und Android im Browse
 - jedes Foto wird automatisch am letzten Bild ausgerichtet (Kopf und Körper liegen übereinander), Nachjustieren per Finger
 - die Helligkeit des Hintergrunds wird über alle Posen und Tage angeglichen (abschaltbar)
 - die drei Posen werden zu einem Bild (1920 × 1080) zusammengesetzt und in der Galerie gesichert
-- ab zwei Bildern: Zeitraffer abspielen und als Video sichern
+- ab zwei Bildern: Zeitraffer abspielen und als Video sichern, auf Wunsch nur ein Zeitraum (von/bis)
+- einzelne Bilder im Zeitraffer ausblenden oder ganz löschen
 
-**Aktuelle Version: 1.2** (steht in der App unter dem Titel)
+**Aktuelle Version: 1.3** (steht in der App unter dem Titel)
 
 ## App öffnen
 

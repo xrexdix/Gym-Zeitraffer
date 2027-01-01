@@ -58,6 +58,9 @@ input,select{font:16px Barlow,system-ui,sans-serif;color:inherit;accent-color:va
 <section class="band" id="lapse"><div class="in">
 <h2>Zeitraffer</h2>
 <canvas id="stage" width="1920" height="1080" aria-label="Zeitraffer-Vorschau"></canvas>
+<style>#span{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 4px}#span label{display:block;font-size:15px}#span input{display:block;width:100%;min-height:48px;padding:8px 10px;border:1.5px solid var(--dim);border-radius:10px;background:var(--bg);-webkit-appearance:none;appearance:none}#list .off img{opacity:.35}</style>
+<div id="span"><label for="from">Von<input type="date" id="from"></label><label for="to">Bis<input type="date" id="to"></label></div>
+<div class="row" style="justify-content:space-between;min-height:48px"><span id="cnt" role="status"></span><button id="all" hidden>Ganzer Zeitraum</button></div>
 <div id="ctl"><label for="scrub"><span class="vh">Position</span><input type="range" id="scrub" min="0" max="0" value="0"></label>
 <div class="row"><button id="play" disabled>Abspielen</button><label id="speedl"><span id="speedt">0,4 s je Bild</span><input type="range" id="speed" min="0.1" max="1.5" step="0.1" value="0.4"></label></div>
 <div class="row"><label><input type="checkbox" id="fade" checked>Weicher Übergang</label><label><input type="checkbox" id="stamp" checked>Datum einblenden</label></div>
@@ -104,11 +107,11 @@ dialog[open]{display:flex;flex-direction:column}
 <style>#pick{width:min(92vw,360px);height:fit-content;margin:auto;border-radius:14px;padding:18px}#pick[open]{display:grid;gap:12px}#pick::backdrop{background:#000a}</style>
 <dialog id="pick" aria-labelledby="pickh"><h3 id="pickh"></h3><label class="btn" for="pcam" style="background:var(--hot);color:#1d0d06;border-color:var(--hot)">Foto aufnehmen</label><label class="btn" for="pgal">Aus Galerie wählen</label><button id="px">Abbrechen</button><input class="vh" type="file" id="pcam" accept="image/*" capture="environment"><input class="vh" type="file" id="pgal" accept="image/*"></dialog>
 
-<dialog id="view" aria-labelledby="viewh"><div class="bar"><h3 id="viewh"></h3><button id="vx">Schließen</button></div><div class="fit"><img id="vimg" alt=""></div><p id="imsg" role="status" style="text-align:center;padding:6px 14px"></p><div class="tools"><label>Datum<input type="date" id="vdate" style="min-height:44px;padding:6px 10px;border-radius:8px;border:0;background:#fff;color:#14202c;color-scheme:light"></label><div class="row"><button class="main" id="isave">In Galerie sichern</button><button id="idel">Löschen</button></div></div></dialog>
+<dialog id="view" aria-labelledby="viewh"><div class="bar"><h3 id="viewh"></h3><button id="vx">Schließen</button></div><div class="fit"><img id="vimg" alt=""></div><p id="imsg" role="status" style="text-align:center;padding:6px 14px"></p><div class="tools"><div id="incw" style="margin-bottom:8px"><label for="inc" style="display:flex;gap:10px;min-height:44px"><input type="checkbox" id="inc" style="width:22px;height:22px;flex:none">Im Zeitraffer zeigen</label></div><label>Datum<input type="date" id="vdate" style="min-height:44px;padding:6px 10px;border-radius:8px;border:0;background:#fff;color:#14202c;color-scheme:light"></label><div class="row"><button class="main" id="isave">In Galerie sichern</button><button id="idel">Löschen</button></div></div></dialog>
 
 <script>
 {
-const VERSION='1.2'; // bei jeder Änderung erhöhen, auch in sw.js
+const VERSION='1.3'; // bei jeder Änderung erhöhen, auch in sw.js
 const $=i=>document.getElementById(i),W=640,H=1080,POSES=['Rücken','Vorne','Seite'],HEAD=.085,WAIST=.69;
 const CLAUDE=!!window.claude,IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,ANDROID=/Android/.test(navigator.userAgent);
 const awake=()=>navigator.wakeLock?.request('screen').catch(()=>null);
@@ -245,7 +248,7 @@ const key=T=>T?T.map(v=>v.toFixed(1)).join():'';
 async function retone(){const T=$('even').checked?await goal():null,k=key(T);for(const q of shot)if(q&&q.k!==k){q.src=T?tone(q.raw,q.fit,T):q.raw;q.k=k}return T}
 async function evenAll(){const T=await goal();if(!T)return;await kv('readwrite',s=>s.put(T,'tone'));const L=localRows.filter(e=>e.tone!==key(T));let n=0;$('evenall').disabled=true;token++;playing=false;
   try{for(const e of L){$('lmsg').textContent=`Bild ${++n} von ${L.length} wird angeglichen …`;await tick();const m=await img(e),c=cv(W*3,H),g=c.getContext('2d');for(let i=0;i<3;i++){const p=panel(m,i);g.drawImage(tone(p,wall(p),T),i*W,0)}
-      const blob=await dated(await jpeg(c),e.date),row={id:e.id,date:e.date,ts:e.ts,blob,tone:key(T)};await kv('readwrite',s=>s.put(row,e.id));cache.delete(e.id);URL.revokeObjectURL(e.url);localRows[localRows.indexOf(e)]={...row,url:URL.createObjectURL(blob),local:true}}
+      const blob=await dated(await jpeg(c),e.date),row={id:e.id,date:e.date,ts:e.ts,blob,tone:key(T),skip:e.skip};await kv('readwrite',s=>s.put(row,e.id));cache.delete(e.id);URL.revokeObjectURL(e.url);localRows[localRows.indexOf(e)]={...row,url:URL.createObjectURL(blob),local:true}}
     $('lmsg').textContent='Alle Bilder haben jetzt die gleiche Hintergrund-Helligkeit. Die Kopien in deiner Galerie bleiben unverändert.'}catch{$('lmsg').textContent='Das Angleichen hat nicht ganz geklappt. Versuch es noch einmal.'}$('evenall').disabled=false;merge()}
 
 /* ---------- Aufnahme ---------- */
@@ -274,7 +277,7 @@ $('save').onclick=async()=>{if(busy)return;busy=true;let id=null,note='';
   try{if(!ready||ready.d!==($('date').value||today()))await prep();const{b,d,T}=ready,out=give(`Koerper-${d}.jpg`,b,t=>note=t);$('save').disabled=true;say('Bild wird gespeichert …');
     if(T)await kv('readwrite',s=>s.put(T,'tone')).catch(()=>{});id=await put(d,b,null,key(T));await out;shot.fill(null);[0,1,2].forEach(keep);$('date').value=today();say('In der App gespeichert.')}
   catch{say('Speichern hat nicht geklappt. Deine drei Fotos sind noch da, versuch es noch einmal.')}finally{busy=false;slots()}
-  const e=entries.find(x=>x.id===id);if(e){pos=entries.indexOf(e);show();look(e,note)}};
+  const e=entries.find(x=>x.id===id);if(e){pos=Math.max(0,reel().indexOf(e));show();look(e,note)}};
 
 /* ---------- Anpassen ---------- */
 let cur=0,ref=null,base=1;
@@ -319,28 +322,30 @@ $('go').onclick=async()=>{const me=++run;awake();$('go').disabled=true;try{audio
 (async()=>{if(!navigator.mediaDevices?.getUserMedia)return;if(window.claude){const p=await use('permissions');try{if(p&&await p.state('camera')==='unavailable')return}catch{}}$('live').hidden=false})();
 
 /* ---------- Zeitraffer ---------- */
-let pos=0,playing=false,filming=false,token=0;const S=$('stage'),sg=S.getContext('2d');
+const reel=()=>{const a=$('from').value,b=$('to').value;return entries.filter(e=>!e.skip&&(!a||e.date>=a)&&(!b||e.date<=b))};
+function range(){token++;playing=false;if(film){$('done').hidden=true;$('vmsg').textContent=''}pos=Math.max(0,reel().length-1);ui();show()}
+let film=null,pos=0,playing=false,filming=false,token=0;const S=$('stage'),sg=S.getContext('2d');
 function frame(a,b,mix,date){sg.globalAlpha=1;sg.drawImage(a,0,0,1920,1080);if(b&&mix>0){sg.globalAlpha=mix;sg.drawImage(b,0,0,1920,1080);sg.globalAlpha=1}
   if($('stamp').checked){sg.font='700 52px "Barlow Semi Condensed",sans-serif';const t=nice(date),w=sg.measureText(t).width;sg.fillStyle='#14202cd0';sg.fillRect(0,1080-88,w+64,88);sg.fillStyle='#fff';sg.fillText(t,32,1080-28)}}
-async function show(){if(filming)return;const n=entries.length;pos=Math.max(0,Math.min(n-1,pos));$('scrub').max=Math.max(0,n-1);$('scrub').value=pos;if(!n){sg.fillStyle='#0b1015';sg.fillRect(0,0,1920,1080);sg.globalAlpha=.35;figImg.forEach((m,i)=>sg.drawImage(m,i*W,0,W,H));sg.globalAlpha=1;return}
-  const me=token,e=entries[pos];try{const m=await img(e);if(me===token&&entries[pos]===e)frame(m,null,0,e.date)}catch{$('vmsg').textContent='Ein Bild konnte nicht geladen werden.'}}
-async function roll(me,rec){const L=[...entries];let i=rec||pos>=L.length-1?0:pos,a=await img(L[i]);
+async function show(){if(filming)return;const R=reel(),n=R.length;pos=Math.max(0,Math.min(n-1,pos));$('scrub').max=Math.max(0,n-1);$('scrub').value=pos;if(!n){sg.fillStyle='#0b1015';sg.fillRect(0,0,1920,1080);sg.globalAlpha=.35;figImg.forEach((m,i)=>sg.drawImage(m,i*W,0,W,H));sg.globalAlpha=1;return}
+  const me=token,e=R[pos];try{const m=await img(e);if(me===token&&reel()[pos]===e)frame(m,null,0,e.date)}catch{$('vmsg').textContent='Ein Bild konnte nicht geladen werden.'}}
+async function roll(me,rec){const L=reel();let i=rec||pos>=L.length-1?0:pos,a=await img(L[i]);
   while(me===token){const nx=L[i+1];let b=null;const next=nx&&img(nx);if(L[i+2])img(L[i+2]);
     if(next){if(rec?.state==='recording')rec.pause();b=await next;if(me!==token)return false;if(rec?.state==='paused')rec.resume()}
     const hold=+$('speed').value*1000*(rec&&(!nx||!i)?2:1),t0=performance.now(),fd=$('fade').checked?.5:0;pos=i;$('scrub').value=i;
     await new Promise(done=>{const f=()=>{const p=Math.min(1,(performance.now()-t0)/hold);if(me!==token)return done();frame(a,b,fd&&b?Math.max(0,(p-1+fd)/fd):0,L[i].date);p<1?requestAnimationFrame(f):done()};f()});
     if(!nx)return me===token;i++;a=b;if(rec)$('vmsg').textContent=`Video wird erstellt: Bild ${i+1} von ${L.length}. Lass die App so lange offen.`}
   return false}
-const ui=()=>{const ok=entries.length>1;$('play').disabled=!ok||filming;$('make').disabled=!ok||filming;$('play').textContent=playing?'Anhalten':'Abspielen';$('scrub').disabled=filming};
+const ui=()=>{const n=reel().length,N=entries.length,ok=n>1,part=$('from').value||$('to').value;$('cnt').textContent=!N?'':$('from').value&&$('to').value&&$('from').value>$('to').value?'„Von“ liegt nach „Bis“.':n===N?(N===1?'1 Bild':`Alle ${N} Bilder`):`${n} von ${N} Bildern`;$('all').hidden=!part;$('from').disabled=$('to').disabled=$('all').disabled=filming;$('play').disabled=!ok||filming;$('make').disabled=!ok||filming;$('play').textContent=playing?'Anhalten':'Abspielen';$('scrub').disabled=filming};
 $('play').onclick=async()=>{const me=++token;if(playing){playing=false;ui();return show()}playing=true;ui();try{await roll(me)}catch{$('vmsg').textContent='Ein Bild konnte nicht geladen werden.'}if(me===token){playing=false;ui()}};
 $('scrub').oninput=()=>{token++;playing=false;ui();pos=+$('scrub').value;show()};
 const sp=()=>$('speedt').textContent=(+$('speed').value).toLocaleString('de-DE',{minimumFractionDigits:1})+' s je Bild';
 for(const k of['speed','fade','stamp']){const e=$(k),c=e.type==='checkbox',o=pref(k);if(o!==null)c?e.checked=o==='1':e.value=o;e.addEventListener('input',()=>{pref(k,c?+e.checked:e.value);sp();if(!playing)show()})}sp();
-let film=null;
+for(const k of['from','to'])$(k).addEventListener('change',range);$('all').onclick=()=>{$('from').value=$('to').value='';range()};
 $('make').onclick=async()=>{const type=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));
   if(!type||!S.captureStream){$('vmsg').textContent='Dieses Gerät kann hier kein Video erzeugen. Öffne die App in Safari oder am Computer.';return}
   const me=++token,wl=awake();playing=false;filming=true;$('done').hidden=true;ui();$('vmsg').textContent='Video wird vorbereitet …';
-  try{const a=await img(entries[0]);frame(a,null,0,entries[0].date);const st=S.captureStream(30),rec=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:12e6}),parts=[];rec.ondataavailable=e=>e.data.size&&parts.push(e.data);const end=new Promise((r,j)=>{rec.onstop=r;rec.onerror=j});rec.start();
+  try{const R=reel(),a=await img(R[0]);frame(a,null,0,R[0].date);const st=S.captureStream(30),rec=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:12e6}),parts=[];rec.ondataavailable=e=>e.data.size&&parts.push(e.data);const end=new Promise((r,j)=>{rec.onstop=r;rec.onerror=j});rec.start();
     let ok=false;try{ok=await roll(me,rec)}finally{if(rec.state!=='inactive')rec.stop();await end;st.getTracks().forEach(t=>t.stop())}
     if(!ok||!parts.length)throw 0;if(film)URL.revokeObjectURL(film.url);const b=new Blob(parts,{type:type.split(';')[0]});film={b,url:URL.createObjectURL(b),ext:type.includes('mp4')?'mp4':'webm'};$('film').src=film.url;$('done').hidden=false;$('vmsg').textContent='Dein Video ist fertig.'}
   catch{$('vmsg').textContent='Das Video wurde nicht fertig. Versuch es noch einmal und lass die App dabei offen.'}
@@ -349,15 +354,16 @@ $('vsave').onclick=()=>film&&give(`Koerper-Zeitraffer-${today()}.${film.ext}`,fi
 
 /* ---------- Verlauf ---------- */
 let seen=null,sure=false;
-function look(e,note=''){seen=e;sure=false;$('idel').textContent='Löschen';$('imsg').textContent=note;$('viewh').textContent=nice(e.date);$('vimg').src=e.url;$('vdate').value=e.date;$('vdate').disabled=!e.local;$('vimg').alt='Drei Posen vom '+nice(e.date);if(!$('view').open)$('view').showModal()}
-function render(){const L=$('list');L.textContent='';[...entries].reverse().forEach(e=>{const b=document.createElement('button'),m=document.createElement('img'),t=document.createElement('b');m.loading='lazy';m.alt='';m.src=e.url;t.textContent=nice(e.date);b.append(m,t);b.onclick=()=>look(e);L.append(b)});
+function look(e,note=''){seen=e;sure=false;$('idel').textContent='Löschen';$('imsg').textContent=note;$('viewh').textContent=nice(e.date);$('vimg').src=e.url;$('vdate').value=e.date;$('vdate').disabled=!e.local;$('vimg').alt='Drei Posen vom '+nice(e.date);$('incw').hidden=!e.local;$('inc').checked=!e.skip;if(!$('view').open)$('view').showModal()}
+function render(){const L=$('list');L.textContent='';[...entries].reverse().forEach(e=>{const b=document.createElement('button'),m=document.createElement('img'),t=document.createElement('b');m.loading='lazy';m.alt='';m.src=e.url;t.textContent=nice(e.date);if(e.skip){b.className='off';t.textContent+=' (ausgeblendet)'}b.append(m,t);b.onclick=()=>look(e);L.append(b)});
   $('none').hidden=!!entries.length;$('move').hidden=!cloudRows.length;$('evenall').hidden=!localRows.length||new Set(localRows.map(r=>r.tone||r.id)).size<2;if(entries.length>1&&$('vmsg').textContent.startsWith('Ab zwei'))$('vmsg').textContent='';
   const step=+$('rhythm').value,l=entries.at(-1);if(l){const[y,m,d]=l.date.split('-').map(Number),x=today(new Date(y,m-1,d+step));$('due').textContent=x<=today()?'Heute ist ein neues Bild dran':'Nächstes Bild: '+nice(x)}else $('due').textContent='Drei Posen, ein Bild';
-  if(!playing&&!filming){pos=Math.max(0,entries.length-1);show()}ui()}
+  if(!playing&&!filming){pos=Math.max(0,reel().length-1);show()}ui()}
 $('vx').onclick=()=>$('view').close();
 $('isave').onclick=async()=>{const e=seen;try{const b=e.blob||await img(e).then(m=>{const c=cv(m.naturalWidth,m.naturalHeight);c.getContext('2d').drawImage(m,0,0);return jpeg(c,.95)}).then(b=>dated(b,e.date));await give(`Koerper-${e.date}.jpg`,b,t=>$('imsg').textContent=t)}catch{$('imsg').textContent='Das Bild konnte nicht geladen werden.'}};
 $('idel').onclick=async()=>{if(!sure){sure=true;$('idel').textContent='Endgültig löschen?';return}try{token++;playing=false;await drop(seen);$('view').close()}catch{$('imsg').textContent='Löschen hat nicht geklappt.'}};
-$('vdate').onchange=async()=>{const d=$('vdate').value,e=seen;if(!d||!e.local||d===e.date)return;try{await kv('readwrite',s=>s.put({id:e.id,date:d,ts:e.ts,blob:e.blob,tone:e.tone},e.id));e.date=d;$('viewh').textContent=nice(d);$('imsg').textContent='Datum geändert.';merge()}catch{$('imsg').textContent='Das Datum konnte nicht geändert werden.'}};
+$('inc').onchange=async()=>{const e=seen,skip=!$('inc').checked;try{await kv('readwrite',s=>s.put({id:e.id,date:e.date,ts:e.ts,blob:e.blob,tone:e.tone,skip},e.id));e.skip=skip;if(!filming){token++;playing=false}$('imsg').textContent=skip?'Im Zeitraffer ausgeblendet, im Verlauf bleibt es.':'Wird im Zeitraffer gezeigt.';merge()}catch{$('inc').checked=!e.skip;$('imsg').textContent='Das hat nicht geklappt. Versuch es noch einmal.'}};
+$('vdate').onchange=async()=>{const d=$('vdate').value,e=seen;if(!d||!e.local||d===e.date)return;try{await kv('readwrite',s=>s.put({id:e.id,date:d,ts:e.ts,blob:e.blob,tone:e.tone,skip:e.skip},e.id));e.date=d;$('viewh').textContent=nice(d);$('imsg').textContent='Datum geändert.';merge()}catch{$('imsg').textContent='Das Datum konnte nicht geändert werden.'}};
 $('imp').onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';let ok=0,dup=0,bad=0,guess=0;for(const f of fs){$('lmsg').textContent=`Bild ${ok+dup+bad+1} von ${fs.length} wird eingelesen …`;try{const c=await toSource(f);if(Math.abs(c.width/c.height-16/9)>.03){bad++;continue}
     let d=await dateOf(f);if(!d){d=today(new Date(f.lastModified));guess++}else if(entries.some(e=>e.date===d)){dup++;continue}await put(d,f.type==='image/jpeg'?new Blob([f],{type:f.type}):await dated(await jpeg(c),d));ok++}catch{bad++}}
   $('lmsg').textContent=fs.length?`${ok} eingelesen`+(dup?`, ${dup} schon vorhanden`:'')+(bad?`, ${bad} nicht lesbar oder kein fertiges Dreierbild`:'')+'.'+(guess?` Bei ${guess} fehlte das Datum. Tippe das Bild an, um es zu prüfen.`:''):''};
